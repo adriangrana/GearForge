@@ -38,3 +38,5 @@ User-reported test run after candidate enumeration: 10 tests passed (0.054 s). N
 User reports all 16 automated tests passed (0.041 s). Added a real-executable smoke fixture using official upstream level-60 presets, with identical settings and only the head slot changed. Execution remains pending.
 
 Real CLI smoke test reported successful by user: 100 iterations each, seed 12345, baseline 620.988494 DPS, no head 577.211321 DPS. This establishes transport and metric extraction, not parity. Added pinned talent definition/rank mapping for nine classes, race identity and canonical 17-slot equipment layout; raw item instances preserved until modifier mapping is verified. Normalization is not executable simulation input.
+
+User reports 20/20 tests passed (0.039 s). Added verified local upstream catalog acquisition and conservative item mapping audit. Modern bonus-list suffixes are accepted only when listed for the item in the pinned catalog; unrecognized extra modifiers and scaling differences block translation. Live catalog download and real snapshot audit pending. Seven additional tests authored, not run.

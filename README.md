@@ -65,3 +65,7 @@ The generic candidate generator supports ordinary combat slots and bounded struc
 ## Pinned combat engine bridge (experimental)
 
 See [engine integration](docs/ENGINE_INTEGRATION.md). This is a guarded bridge for fully formed level-60 upstream requests, not an automated simulator for addon snapshots. All levels remain a product requirement.
+
+## Versioned item catalog and mapping audit
+
+Run `python -m simulator.catalog --download` once to fetch the pinned official database into ignored local `.gearforge/`. The raw bytes are verified against the pinned Git blob SHA. Then run `python -m simulator.audit --wow-dir "PATH_TO_CLIENT"` to inspect item mapping. Unknown bonus lists, extra modifiers, scaling mismatches, ambiguous enchants and absent items are blocked rather than discarded. Mapping success is not legality, effect parity or simulation readiness. The audit does not upload snapshots or execute the combat engine.
