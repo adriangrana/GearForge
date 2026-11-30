@@ -42,7 +42,41 @@ local function item(link, id, location, slot, bag, count)
     if not readable(link) or not readable(id) then return nil end
     if not id and type(link) == "string" then id = tonumber(link:match("item:(%d+)")) end
     if not id or id == 0 then return nil end
-    return { id=id, link=link, location=location, slot=slot, bag=bag, count=count }
+    local result = { id=id, location=location, slot=slot, bag=bag, count=count }
+    -- Never rely on copying rendered hyperlinks out of a WoW EditBox.
+    local payload = type(link) == "string" and link:match("item:[%-%d:]+")
+    if payload then
+        result.itemString = payload
+        local fields = {}
+        for field in (payload .. ":"):gmatch("(.-):") do fields[#fields+1] = field end
+        result.enchantId = tonumber(fields[3]) or 0
+        result.randomSuffixId = tonumber(fields[8]) or 0
+        result.modifierStatus = "ok"
+    else
+        result.modifierStatus = "unavailable"
+    end
+    local source = payload or link or id
+    local infoFn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if type(infoFn) == "function" then
+        local ok, name, _, quality, ilvl, minLevel, _, _, _, equipLoc, _, _, classID, subclassID = pcall(infoFn, source)
+        if ok and name then
+            result.name, result.quality, result.itemLevel, result.minLevel = name, quality, ilvl, minLevel
+            result.equipLoc, result.classId, result.subclassId = equipLoc, classID, subclassID
+        end
+    end
+    if not result.name and type(link) == "string" then result.name = link:match("%[(.-)%]") end
+    local equipFn = (C_Item and C_Item.IsEquippableItem) or IsEquippableItem
+    local equippable = safe(equipFn, source)
+    if type(equippable) == "boolean" then result.equippable = equippable end
+    local statsFn = (C_Item and C_Item.GetItemStats) or GetItemStats
+    local stats = safe(statsFn, source)
+    if type(stats) == "table" then
+        result.stats = {}
+        for key, value in pairs(stats) do
+            if type(key) == "string" and type(value) == "number" and readable(value) then result.stats[key] = value end
+        end
+    end
+    return result
 end
 local function captureTalents()
     local result = array()
@@ -101,12 +135,12 @@ function GF.capture()
     end
     local talents, talentStatus = captureTalents()
     local snapshot = {
-        schemaVersion=1, addonVersion="0.1.0-alpha", capturedAt=time(),
+        schemaVersion=2, addonVersion="0.1.1-alpha", capturedAt=time(),
         client={version=version,build=build,interface=interface,locale=GetLocale()},
         character={name=UnitName("player"), realm=GetRealmName(), class=class, race=race, level=UnitLevel("player")},
         equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, warnings=warnings
     }
-    GearForgeDB = { schemaVersion=1, snapshotJSON=json(snapshot) }
+    GearForgeDB = { schemaVersion=2, snapshotJSON=json(snapshot) }
     return snapshot, GearForgeDB.snapshotJSON
 end
 local function refresh()
@@ -134,7 +168,7 @@ local function show()
         p:SetScript("OnDragStop", p.StopMovingOrSizing)
         local title = p:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
         title:SetPoint("TOPLEFT",16,-15)
-        title:SetText("GearForge | 0.1.0 alpha")
+        title:SetText("GearForge | 0.1.1 alpha")
         local close = CreateFrame("Button",nil,p,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT",-2,-2)
         local status = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")

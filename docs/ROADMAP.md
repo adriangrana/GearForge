@@ -9,3 +9,7 @@
 - Future: quest/loot upgrades, leveling-focused encounter profiles, in-game cached recommendations only if compatible with addon rules.
 
 No CierzoAI dependency. No automatic gear changes, combat actions, game memory access, or transmission of personal data. Never present a static score as simulated DPS.
+
+## P0 findings from the first live test
+
+Client 1.60.1, build 71139, interface 16001: addon loaded, 16 occupied equipment slots, 61 bag entries, trait capture reports ok. No full correctness claim yet. Schema v1 copied hyperlinks as display labels. Schema v2 exports plain item payload, explicit modifier IDs and available item stats/metadata. Validate with a random-suffix item. Upstream CharacterLevel is fixed at 60; lower-level DPS integration is blocked until a level-aware engine is validated. Do not commit personal snapshots.
