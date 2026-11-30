@@ -15,3 +15,5 @@ Current: read-only addon and companion, static Mage weapon comparisons, generic 
 ## Product deployment decision
 
 The public CurseForge addon is the primary product: standalone read-only comparison in the client, with no external service or Python dependency. Companion is optional advanced/developer analysis. Native addon runtime cannot execute the Go CLI; actual DPS inside the addon would require a separately validated Lua-compatible model or compatible imported results. Do not claim external simulation is native or live. Prioritize generic equipment comparisons and explicit scope before exposing a simulated performance score.
+
+Native engine stage 1: see COMBAT_KERNEL.md. Pure Lua event kernel is the foundation, not a universal validated WoW simulator. Game data and mechanic providers must be separately validated before enabling live character profiles.

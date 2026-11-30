@@ -81,3 +81,7 @@ The addon no longer refreshes character data during PLAYER_LOGOUT, when trait AP
 ### 0.1.8-alpha
 
 Native comparison table separates current, alternative and delta columns. Weapon DPS is shown per weapon in neutral color, not summed into character DPS or mixed with additive stats. Paging selects a visible option. Live-client UI confirmation pending.
+
+### 0.1.9-alpha: native simulation kernel
+
+The standalone addon now includes a pure Lua experimental discrete-event kernel. It accepts synthetic test profiles only; the UI does not yet expose simulated performance. See [native kernel](docs/COMBAT_KERNEL.md).
