@@ -97,3 +97,7 @@ Use `/gearforge preview SPELL_ID` with a supported learned cast-time direct magi
 ### 0.1.12-alpha
 
 The opt-in direct-only tooltip benchmark now supports ordinary weapons, rings, trinkets, ranged slots and empty slots. It lists hypothetical replacement cases separately and subtracts both equipped weapons for a two-handed candidate. Off-hand-only candidates are not evaluated with an equipped two-hander, because a compatible main-hand replacement would be required. No equip legality, exceptional weapon rules, item procs or full combat DPS are certified. Manual preview activation remains required.
+
+### 0.1.13-alpha
+
+Higher-contrast item tooltip labels and shorter bright warnings. Added spell rating conversions from the pinned upstream `assets/db_inputs/basestats-forever/CombatRatings.txt` (all levels 1–60: crit 14, hit 10, haste 10 per percentage point). The direct-only benchmark now models generic spell haste rating changes through the current live cast time and haste percent, provided the resulting cast remains >=1500 ms. It refuses ambiguous rating aliases and unresolved haste cases. Crit/hit conversions exist but are not yet included in damage; intellect, talents, procs, mana, encounter and full rotation remain unmodeled. Haste interactions require live validation. Run `lua tests/test_rating_model.lua`.

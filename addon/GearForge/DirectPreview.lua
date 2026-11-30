@@ -5,16 +5,18 @@ ns.DirectPreview=M
 local function finite(v) return type(v)=="number" and v==v and v~=math.huge and v~=-math.huge end
 -- This is the exact expectation of continuous direct-only successful noncritical
 -- casts, with a fixed cadence and no resource constraint. No Monte Carlo needed.
-function M.compare(id,level,sp,ap,deltaSP,castMs)
+function M.compare(id,level,sp,ap,deltaSP,castMs,newCastMs)
     if not finite(deltaSP) or not finite(castMs) or castMs<1500 then return nil,"unsupported_cast" end
     local old,reason=ns.SpellModel.direct(id,level,sp,ap)
     if not old then return nil,reason end
     if old.spellPowerCoefficient<=0 or old.attackPowerCoefficient~=0 or sp+deltaSP<0 then return nil,"unsupported_power_model" end
     local new=ns.SpellModel.direct(id,level,sp+deltaSP,ap)
     if not new or old.mean<=0 then return nil,"invalid_damage" end
-    local a,b=old.mean*1000/castMs,new.mean*1000/castMs
+    newCastMs=newCastMs or castMs
+    if not finite(newCastMs) or newCastMs<1500 then return nil,"unsupported_new_cast" end
+    local a,b=old.mean*1000/castMs,new.mean*1000/newCastMs
     return {baseline=a,alternative=b,delta=b-a,percent=(b-a)/a*100,
-        damageDelta=new.mean-old.mean,castMs=castMs,status="direct_only"}
+        damageDelta=new.mean-old.mean,castMs=castMs,newCastMs=newCastMs,status="direct_only"}
 end
 -- Allow only ordinary, single armor slots in this first benchmark. Paired
 -- weapons/rings/trinkets and their effects need separate replacement logic.

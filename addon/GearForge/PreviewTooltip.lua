@@ -74,6 +74,7 @@ local function append(tooltip)
     local cast=type(detail)=="table" and number(detail.castTime)
     local power=number(safe(GetSpellBonusDamage,spell.school))
     if not cast or not power then return end
+    local liveHaste=number(safe(UnitSpellHaste,"player"))
     local results={}
     for _,case in ipairs(cases) do
         local names,same={},false
@@ -86,7 +87,13 @@ local function append(tooltip)
         end
         if not same then
             local delta=ns.DirectPreview.replacementDelta(case,equipped,newStats,readStats)
-            local r=delta~=nil and ns.DirectPreview.compare(spell.id,level,power,0,delta,cast)
+            local haste=ns.RatingModel.replacementDelta("haste",case,equipped,newStats,readStats,level)
+            local newCast=cast
+            if haste~=nil and haste~=0 then
+                newCast=ns.RatingModel.castAfter(cast,liveHaste,haste)
+            end
+            -- If the haste change is ambiguous or cannot be projected, do not report a number.
+            local r=delta~=nil and haste~=nil and newCast and ns.DirectPreview.compare(spell.id,level,power,0,delta,cast,newCast)
             if r then
                 r.replaces=#names>0 and table.concat(names," + ") or tr("Ranura vacía","Empty slot")
                 results[#results+1]=r
@@ -96,19 +103,19 @@ local function append(tooltip)
     if #results==0 then return end
     tooltip:AddLine(" ")
     tooltip:AddLine("GearForge | "..tr("Prueba de daño directo","Direct damage benchmark"),1,.82,.35)
-    tooltip:AddLine(spell.name.." | "..tr("Solo poder con hechizos","Spell power only"),.85,.85,.85)
-    tooltip:AddDoubleLine(tr("DPS directo actual","Current direct DPS"),string.format("%.2f",results[1].baseline),.8,.8,.8,1,1,1)
+    tooltip:AddLine(spell.name.." | "..tr("Poder con hechizos y celeridad","Spell power and haste"),1,.96,.87)
+    tooltip:AddDoubleLine(tr("DPS directo actual","Current direct DPS"),string.format("%.2f",results[1].baseline),1,.96,.87,1,1,1)
     for _,r in ipairs(results) do
-        tooltip:AddLine(tr("Sustituye: ","Replaces: ")..r.replaces,.85,.85,.85,true)
-        tooltip:AddDoubleLine(tr("DPS directo alternativo","Alternative direct DPS"),string.format("%.2f",r.alternative),.8,.8,.8,1,1,1)
-        local red,green,blue=.8,.8,.8
+        tooltip:AddLine(tr("Sustituye: ","Replaces: ")..r.replaces,1,.96,.87,true)
+        tooltip:AddDoubleLine(tr("DPS directo alternativo","Alternative direct DPS"),string.format("%.2f",r.alternative),1,.96,.87,1,1,1)
+        local red,green,blue=1,.96,.87
         if r.delta>0.00001 then red,green,blue=.35,1,.45
-        elseif r.delta<-.00001 then red,green,blue=1,.35,.35 end
-        tooltip:AddDoubleLine(tr("Cambio parcial","Partial change"),string.format("%+.2f DPS (%+.2f%%)",r.delta,r.percent),.9,.9,.9,red,green,blue)
+        elseif r.delta<-.00001 then red,green,blue=1,.48,.48 end
+        tooltip:AddDoubleLine(tr("Cambio parcial","Partial change"),string.format("%+.2f DPS (%+.2f%%)",r.delta,r.percent),1,.96,.87,red,green,blue)
     end
-    tooltip:AddLine(tr("Sin críticos, fallos, maná ni otros efectos. No es DPS total.",
-        "No crits, misses, mana or other effects. Not total DPS."),.75,.75,.75,true)
-    tooltip:AddLine(tr("Compatibilidad de equipo no verificada.","Equip legality not verified."),.75,.75,.75,true)
+    tooltip:AddLine(tr("Parcial: sin críticos, fallos, maná ni efectos.",
+        "Partial: no crits, misses, mana or effects."),1,.93,.75,true)
+    tooltip:AddLine(tr("Compatibilidad no verificada.","Equip legality not verified."),1,.93,.75,true)
     tooltip:Show()
 end
 function M.install()
