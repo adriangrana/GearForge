@@ -1,6 +1,7 @@
 -- GearForge: read-only snapshot exporter. No combat automation or network I/O.
 local _, ns = ...
 local GF = {}
+local inWorld = false
 local frame = CreateFrame("Frame")
 local arrayMT = {}
 local function array() return setmetatable({}, arrayMT) end
@@ -136,19 +137,30 @@ function GF.capture()
     end
     local talents, talentStatus, talentReason = captureTalents()
     local snapshot = {
-        schemaVersion=2, addonVersion="0.1.5-alpha", capturedAt=time(),
+        schemaVersion=2, addonVersion="0.1.6-alpha", capturedAt=time(),
         client={version=version,build=build,interface=interface,locale=GetLocale()},
         character={name=UnitName("player"), realm=GetRealmName(), class=class, race=race, level=UnitLevel("player")},
         equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, talentReason=talentReason, warnings=warnings,
         spellbook=ns.Spellbook.capture(), combat=ns.Spells.capture()
     }
-    GearForgeDB = { schemaVersion=2, snapshotJSON=json(snapshot) }
-    return snapshot, GearForgeDB.snapshotJSON
+    local valid, reason = ns.CaptureGuard.validate(snapshot)
+    if not valid then return nil, reason end
+    local encoded = json(snapshot)
+    GearForgeDB = { schemaVersion=2, snapshotJSON=encoded }
+    return snapshot, encoded
 end
-local function refresh()
+local function refresh(quiet)
+    if not inWorld or InCombatLockdown() then
+        if not quiet then print("GearForge: wait until fully logged in and out of combat.") end
+        return nil
+    end
     local ok, snapshot, encoded = pcall(GF.capture)
     if not ok then
         print("|cffff6666GearForge: capture failed:|r " .. tostring(snapshot))
+        return nil
+    end
+    if not snapshot then
+        if not quiet then print("GearForge: capture not saved (" .. tostring(encoded) .. "); previous data preserved.") end
         return nil
     end
     return snapshot, encoded
@@ -170,7 +182,7 @@ local function show(mode)
         p:SetScript("OnDragStop", p.StopMovingOrSizing)
         local title = p:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
         title:SetPoint("TOPLEFT",16,-15)
-        title:SetText("GearForge | 0.1.5 alpha")
+        title:SetText("GearForge | 0.1.6 alpha")
         local close = CreateFrame("Button",nil,p,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT",-2,-2)
         local status = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -222,11 +234,12 @@ local function schedule()
     pending = true
     C_Timer.After(0.5,function()
         pending = false
-        if not InCombatLockdown() then refresh() end
+        if inWorld and not InCombatLockdown() then refresh(true) end
     end)
 end
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+frame:RegisterEvent("PLAYER_LEAVING_WORLD")
 frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 frame:RegisterEvent("BAG_UPDATE_DELAYED")
 frame:RegisterEvent("PLAYER_LEVEL_UP")
@@ -236,14 +249,18 @@ pcall(frame.RegisterEvent,frame,"SPELLS_CHANGED")
 pcall(frame.RegisterEvent,frame,"TRAIT_CONFIG_UPDATED")
 pcall(frame.RegisterEvent,frame,"ACTIVE_COMBAT_CONFIG_CHANGED")
 frame:SetScript("OnEvent",function(_,event)
-    if event == "PLAYER_LOGOUT" then
-        -- Trait APIs may be unavailable during teardown. Persist the most recent
-        -- in-world capture instead of overwriting it with a logout snapshot.
+    if event == "PLAYER_LOGOUT" or event == "PLAYER_LEAVING_WORLD" then
+        inWorld = false
         return
-    elseif event == "PLAYER_LOGIN" then
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        inWorld = true
         schedule()
-        C_Timer.After(3,function() if not InCombatLockdown() then refresh() end end)
-    else schedule() end
+        for _, delay in ipairs({2,5,10}) do
+            C_Timer.After(delay,function()
+                if inWorld and not InCombatLockdown() then refresh(true) end
+            end)
+        end
+    elseif inWorld then schedule() end
 end)
 SLASH_GEARFORGE1 = "/gearforge"
 SLASH_GEARFORGE2 = "/gearforgesim"

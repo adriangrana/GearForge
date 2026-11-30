@@ -27,10 +27,10 @@ def parse_link(item):
 def map_item(item, catalog):
     raw = catalog.items.get(item.get("id"))
     if raw is None:
-        raise ValueError("Item absent from upstream main database")
+        raise ValueError("Item absent from loaded upstream catalogs")
     enchant, legacy, bonuses = parse_link(item)
     if type(item.get("itemLevel")) is not int or item["itemLevel"] != raw.get("ilvl"):
-        raise ValueError("Item level differs from catalog base; scaling not resolved")
+        raise ValueError(f"Item level differs: client={item.get('itemLevel')}, catalog={raw.get('ilvl')}; scaling not resolved")
     allowed = set(field(raw,"randomSuffixOptions","random_suffix_options") or [])
     suffixes = ([legacy] if legacy else []) + bonuses
     if len(suffixes)>1 or any(s not in allowed or s not in catalog.suffixes for s in suffixes):
@@ -53,7 +53,7 @@ def map_item(item, catalog):
 def audit(snapshot, catalog):
     rows = []
     for item in [i for i in equipment_layout(snapshot) if i is not None] + snapshot["bags"]:
-        if item.get("location") == "bag" and item.get("equippable") is not True:
+        if item.get("location") == "bag" and (item.get("equippable") is not True or (item.get("classId"), item.get("subclassId")) == (2,20)):
             continue
         try:
             spec = map_item(item,catalog)
