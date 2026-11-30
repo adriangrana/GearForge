@@ -137,7 +137,7 @@ function GF.capture()
     end
     local talents, talentStatus, talentReason = captureTalents()
     local snapshot = {
-        schemaVersion=2, addonVersion="0.1.9-alpha", capturedAt=time(),
+        schemaVersion=2, addonVersion="0.1.10-alpha", capturedAt=time(),
         client={version=version,build=build,interface=interface,locale=GetLocale()},
         character={name=UnitName("player"), realm=GetRealmName(), class=class, race=race, level=UnitLevel("player")},
         equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, talentReason=talentReason, warnings=warnings,
@@ -186,7 +186,7 @@ local function show(mode)
         p:SetScript("OnDragStop", p.StopMovingOrSizing)
         local title = p:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
         title:SetPoint("TOPLEFT",16,-15)
-        title:SetText("GearForge | 0.1.9 alpha")
+        title:SetText("GearForge | 0.1.10 alpha")
         local close = CreateFrame("Button",nil,p,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT",-2,-2)
         local status = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -210,7 +210,12 @@ local function show(mode)
     GF.status:SetText(string.format("%s %s | Level %d | Equipped: %d | Bags: %d | Talents: %s",
         snapshot.character.race or "",snapshot.character.class or "",snapshot.character.level,#snapshot.equipped,#snapshot.bags,snapshot.talentStatus))
     GF.panel:Show()
-    if mode == "spellbook" then
+    if mode == "model" then
+        GF.hint:SetText("/gearforge | Raw direct component, not combat DPS")
+        GF.edit:SetText(ns.SpellModel.format(snapshot))
+        GF.edit:ClearFocus()
+        GF.edit:SetCursorPosition(0)
+    elseif mode == "spellbook" then
         GF.hint:SetText("/gearforge export | General spellbook diagnostics")
         GF.edit:SetText(ns.Spellbook.format(snapshot.spellbook))
         GF.edit:ClearFocus()
@@ -273,6 +278,7 @@ SlashCmdList.GEARFORGE = function(msg)
     if msg == "status" then
         local s = refresh()
         if s then print("GearForge: " .. #s.equipped .. " equipped, " .. #s.bags .. " bag entries; talents: " .. s.talentStatus .. " (" .. #s.talents .. " entries)" .. (s.talentReason and "; " .. s.talentReason or "")) end
+    elseif msg == "model" then show("model")
     elseif msg == "spellbook" then show("spellbook")
     elseif msg == "spells" then show("spells")
     elseif msg == "export" then show("export")

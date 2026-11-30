@@ -85,3 +85,7 @@ Native comparison table separates current, alternative and delta columns. Weapon
 ### 0.1.9-alpha: native simulation kernel
 
 The standalone addon now includes a pure Lua experimental discrete-event kernel. It accepts synthetic test profiles only; the UI does not yet expose simulated performance. See [native kernel](docs/COMBAT_KERNEL.md).
+
+### 0.1.10-alpha
+
+`/gearforge model` shows raw direct magical damage components for matching learned spells, using the bundled versioned 511-record subset. It is not a rotation simulation or a DPS prediction. See docs/GAME_DATA.md. Run `lua tests/test_spell_model.lua` for regression checks.

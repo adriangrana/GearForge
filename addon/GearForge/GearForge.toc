@@ -2,7 +2,7 @@
 ## Title: GearForge
 ## Notes: Character and equipment export for WoW Forever
 ## Author: Adrian Torres
-## Version: 0.1.9-alpha
+## Version: 0.1.10-alpha
 ## SavedVariablesPerCharacter: GearForgeDB
 
 Compare.lua
@@ -13,4 +13,6 @@ GearOptions.lua
 GearWindow.lua
 CombatKernel.lua
 PerformanceCompare.lua
+DirectSpellData.lua
+SpellModel.lua
 Core.lua
