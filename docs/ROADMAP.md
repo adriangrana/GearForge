@@ -28,3 +28,6 @@ Companion preview live screenshot confirms automatic SavedVariables discovery an
 ## Universal scope correction
 
 The Mage is a validation fixture, not a product constraint. Generic spellbook capture and a configurable UI preview supersede the spell-specific engine plan. Neither lower-level nor max-level combat simulation is certified. Companion v0.1.4 UI is a draft configuration and static-results view, not an executable simulation. See SIMULATION_ARCHITECTURE.md.
+
+
+v0.1.4 live client: general spellbook capture reports 124 entries on the tested Mage (including multiple ranks and passive spells). Other classes, pet abilities and flyouts remain unverified. Structural candidate enumeration now covers combat slots without a class-specific filter and bounds work; it rejects reusing a physical bag instance and ordinary two-hand/offhand conflicts. Full equip legality and simulation remain blocked. No personal snapshot committed.

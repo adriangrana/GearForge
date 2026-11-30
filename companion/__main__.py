@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .gear import compare
+from simulator.candidates import preflight
 from .snapshots import discover, read_all
 
 HTML = Path(__file__).with_name("index.html")
@@ -49,6 +50,7 @@ def main():
                 records, errors = read_all(paths)
                 for record in records:
                     record["comparison"] = compare(record["snapshot"])
+                    record["gearPreflight"] = preflight(record["snapshot"])
                 payload = json.dumps({"characters": records, "errors": errors, "mode": "manual" if args.snapshot else "savedvariables"}, ensure_ascii=False, allow_nan=False)
                 return self.respond(200, payload.encode("utf-8"), "application/json; charset=utf-8")
             return self.respond(404, b"Not found", "text/plain")

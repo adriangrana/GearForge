@@ -57,3 +57,7 @@ Type `/gearforge spells` out of combat to display Frostbolt learned ranks, clien
 ## Universal scope and UI preview (0.1.4-alpha)
 
 The local companion has character overview, gear selection, encounter configuration and results views. It saves only encounter preferences in browser memory and exports a local draft JSON on request; simulation execution is disabled until a validated engine is available. Candidate selection is not a guarantee of equip legality. Update the addon and type /gearforge spellbook to test dynamic C_SpellBook capture across classes. The optional schema v2 spellbook field preserves spell IDs, resource costs and available combat stats; pet spells, hidden ranks and flyouts are not yet guaranteed. No DPS is fabricated. See docs/SIMULATION_ARCHITECTURE.md.
+
+## Gear search foundation
+
+The generic candidate generator supports ordinary combat slots and bounded structural enumeration for every class. Top Gear shows a raw upper bound for all bag candidates, not a verified legal combination count. It does not yet certify dual-wield, special two-hand talents, unique restrictions or class proficiency. Run `python -m unittest discover -s tests -v` to exercise the regression fixtures.
