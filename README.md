@@ -105,3 +105,7 @@ Higher-contrast item tooltip labels and shorter bright warnings. Added spell rat
 ### 0.1.14-alpha
 
 The partial native tooltip benchmark is enabled automatically by default after a valid in-world capture, with per-character settings persisted separately from the export. It chooses the supported learned cast-time direct spell with highest raw damage per cast second among candidates without a recorded individual cooldown. This is a generic fallback reference, not a detected spec or real rotation. Unsupported characters receive no numeric estimate. A toggle in `/gearforge` disables/enables the tooltip; `/gearforge preview SPELL_ID` remains an optional manual override, `/gearforge preview auto` resets it. Spell, talent, gear and level changes invalidate the old profile before recapture. Live validation and Lua tests pending.
+
+### 0.1.15-alpha
+
+The automatic single-spell benchmark includes expected ordinary magical hit and crit outcomes using the current school crit and character spell hit, plus item rating deltas. Target defaults to same level; the native window target button cycles +0/+1/+2/+3 and saves the choice. The level-relative hit table and ordinary 150% magic crit assumption derive from pinned upstream tests and formulas. Zero resistance assumed. This remains a partial model: not every raw direct spell necessarily uses ordinary magical outcomes; talent-specific damage/crit modifiers, intellect changes, mana, effects and rotations are not modeled. No melee simulation or gear legality claim. New Lua tests authored; client validation pending.

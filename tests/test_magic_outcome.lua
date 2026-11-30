@@ -1,0 +1,21 @@
+local ns={}
+assert(loadfile("addon/GearForge/MagicOutcome.lua"))("GearForge",ns)
+local m=ns.MagicOutcome
+local function eq(a,b) assert(math.abs(a-b)<1e-8,tostring(a).." != "..tostring(b)) end
+eq(m.baseMiss(46,46),.04)
+eq(m.baseMiss(46,47),.05)
+eq(m.baseMiss(46,48),.06)
+eq(m.baseMiss(46,49),.17)
+eq(m.baseMiss(60,63),.17)
+eq(m.baseMiss(46,41),0)
+eq(m.expected(100,46,46,0,0,1.5),96)
+eq(m.expected(100,46,46,6,10,1.5),105)
+eq(m.expected(100,46,49,6,0,1.5),89)
+eq(m.expected(100,46,46,100,100,1.5),150)
+local r=assert(m.compare({baseline=100,alternative=100},46,46,0,0,4,10,1.5))
+eq(r.delta,9)
+eq(r.baseline,96)
+eq(r.alternative,105)
+assert(m.expected(100,0,46,0,0,1.5)==nil)
+assert(m.compare({baseline=100,alternative=100},46,46,nil,0,0,0,1.5)==nil)
+print("magic outcome tests passed")

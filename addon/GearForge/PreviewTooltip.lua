@@ -49,6 +49,13 @@ function M.auto(snapshot)
     return M.refresh(snapshot)
 end
 function M.invalidate() M.spell=nil end
+function M.targetOffset()
+    local value=settings().targetOffset
+    return type(value)=="number" and value>=0 and value<=3 and value==math.floor(value) and value or 0
+end
+function M.cycleTarget()
+    settings().targetOffset=(M.targetOffset()+1)%4
+end
 function M.status()
     local s=settings()
     if s.mode=="off" then return tr("Tooltip: desactivado","Tooltip: off") end
@@ -100,6 +107,12 @@ local function append(tooltip)
     local power=number(safe(GetSpellBonusDamage,spell.school))
     if not cast or not power then return end
     local liveHaste=number(safe(UnitSpellHaste,"player"))
+    local hit=number(safe(GetSpellHitModifier))
+    local crit=number(safe(GetSpellCritChance,spell.school))
+    local target=level+M.targetOffset()
+    -- Explicit ordinary magic assumption: 150% crit, zero resistance.
+    -- Talent-specific damage/crit multipliers and attribute conversions are unresolved.
+    if hit==nil or crit==nil then return end
     local results={}
     for _,case in ipairs(cases) do
         local names,same={},false
@@ -119,6 +132,9 @@ local function append(tooltip)
             end
             -- If the haste change is ambiguous or cannot be projected, do not report a number.
             local r=delta~=nil and haste~=nil and newCast and ns.DirectPreview.compare(spell.id,level,power,0,delta,cast,newCast)
+            local dh=ns.RatingModel.replacementDelta("hit",case,equipped,newStats,readStats,level)
+            local dc=ns.RatingModel.replacementDelta("crit",case,equipped,newStats,readStats,level)
+            r=r and dh~=nil and dc~=nil and ns.MagicOutcome.compare(r,level,target,hit,crit,dh,dc,1.5)
             if r then
                 r.replaces=#names>0 and table.concat(names," + ") or tr("Ranura vacía","Empty slot")
                 results[#results+1]=r
@@ -127,9 +143,9 @@ local function append(tooltip)
     end
     if #results==0 then return end
     tooltip:AddLine(" ")
-    tooltip:AddLine("GearForge | "..tr("Prueba de daño directo","Direct damage benchmark"),1,.82,.35)
+    tooltip:AddLine("GearForge | "..tr("DPS directo estimado","Estimated direct DPS"),1,.82,.35)
     tooltip:AddLine(spell.name.." | "..(M.mode=="auto" and tr("Referencia automática","Automatic benchmark") or tr("Referencia manual","Manual benchmark")),1,.96,.87)
-    tooltip:AddLine(tr("Poder con hechizos y celeridad","Spell power and haste"),1,.96,.87)
+    tooltip:AddLine(tr("Objetivo nivel ","Target level ")..target.." | "..tr("Crítico base 150%","Base crit 150%"),1,.96,.87)
     tooltip:AddDoubleLine(tr("DPS directo actual","Current direct DPS"),string.format("%.2f",results[1].baseline),1,.96,.87,1,1,1)
     for _,r in ipairs(results) do
         tooltip:AddLine(tr("Sustituye: ","Replaces: ")..r.replaces,1,.96,.87,true)
@@ -139,8 +155,9 @@ local function append(tooltip)
         elseif r.delta<-.00001 then red,green,blue=1,.48,.48 end
         tooltip:AddDoubleLine(tr("Cambio parcial","Partial change"),string.format("%+.2f DPS (%+.2f%%)",r.delta,r.percent),1,.96,.87,red,green,blue)
     end
-    tooltip:AddLine(tr("Parcial: sin críticos, fallos, maná ni efectos.",
-        "Partial: no crits, misses, mana or effects."),1,.93,.75,true)
+    tooltip:AddLine(tr("Parcial: sin rotación, maná ni efectos especiales.",
+        "Partial: no rotation, mana or special effects."),1,.93,.75,true)
+    tooltip:AddLine(tr("Sin resistencias ni cambios de atributos/talentos.","No resistance or attribute/talent changes."),1,.93,.75,true)
     tooltip:AddLine(tr("Compatibilidad no verificada.","Equip legality not verified."),1,.93,.75,true)
     tooltip:Show()
 end
