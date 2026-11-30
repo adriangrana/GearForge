@@ -6,8 +6,8 @@ local function before(left,right)
     if left.priority~=right.priority then return left.priority>right.priority end
     return left.sequence<right.sequence
 end
-function M.new()
-    local heap,sequence,lastTime={},0,0
+function M.new(startMs)
+    local heap,sequence,lastTime={},0,startMs or 0
     local queue={}
     function queue:push(at,priority,kind,payload)
         assert(type(at)=="number" and at==math.floor(at) and at>=lastTime and at<=600000,"invalid event time")

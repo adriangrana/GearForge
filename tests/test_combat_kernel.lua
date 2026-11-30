@@ -300,4 +300,25 @@ inFlight.durationMs=2500
 assert(K.simulate(inFlight,1).actions.missileProc.casts==1,"impact must not repeat a cast-result proc")
 missile.hit=0
 assert(not K.simulate(inFlight,1).actions.missileProc,"a missed roll must not trigger a landed cast-result proc")
+
+local opener=action("opener")
+opener.travelMs=500
+opener.costTiming="completion"
+opener.costs.mana=15
+local opening=profile(opener)
+opening.durationMs=1000
+opening.resources.mana={max=50,initial=50,model="mana_five_second",castingPerSecond=0,idlePerSecond=0}
+opening.prepull={{action="opener",atMs=-2500}}
+local opened=K.simulate(opening,1)
+assert(opened.actions.opener and opened.actions.opener.casts==1 and opened.actions.opener.hits==1,
+        "an opener can complete before pull and land exactly at zero")
+assert(opened.spent.mana==opener.costs.mana and opened.dps==100)
+opening.prepull=nil
+opener.spellId=10181
+local identifier={spellId={spellId=10181}}
+opening.upstreamAPL={type="TypeAPL",priorityList={{action={castSpell=identifier}}},
+        prepullActions={{action={castSpell=identifier},doAtValue={math={op="OpMul",rhs={const={val="-1"}},
+                lhs={math={op="OpAdd",lhs={spellCastTime=identifier},rhs={spellTravelTime=identifier}}}}}}}}
+local translated=K.prepare(opening)
+assert(translated.prepull[1].atMs==-2500 and K.simulate(translated,1).dps==100)
 print("combat kernel tests passed")

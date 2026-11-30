@@ -148,8 +148,7 @@ function M.fromUpstream(rotation,profile)
     end
     fields(rotation,{type=true,prepullActions=true,priorityList=true,groups=true})
     assert(rotation.type=="TypeAPL","unsupported upstream rotation type")
-    assert(not rotation.prepullActions or next(rotation.prepullActions)==nil,"prepull APL is not implemented")
-    local spells,auras,groups={},{},{}
+    local spells,auras,groups,auraDurations={},{},{},{}
     for _,action in ipairs(profile.actions) do
         if action.spellId then
             assert(not spells[action.spellId],"ambiguous upstream spell mapping")
@@ -158,6 +157,7 @@ function M.fromUpstream(rotation,profile)
         if action.aura and action.aura.spellId then
             assert(not auras[action.aura.spellId],"ambiguous upstream aura mapping")
             auras[action.aura.spellId]=action.aura.id
+            auraDurations[action.aura.spellId]=action.aura.durationMs
         end
     end
     for _,group in ipairs(rotation.groups or {}) do
@@ -169,6 +169,45 @@ function M.fromUpstream(rotation,profile)
         fields(node,{spellId=true})
         assert(type(node.spellId)=="number","unsupported upstream action ID")
         return node.spellId
+    end
+    local function prepullSeconds(node,depth)
+        assert(type(node)=="table" and depth<=8,"invalid upstream prepull expression")
+        local key=next(node)
+        assert(key,"empty upstream prepull expression")
+        fields(node,{[key]=true})
+        local value=node[key]
+        if key=="math" then
+            fields(value,{op=true,lhs=true,rhs=true})
+            assert(value.op=="OpAdd" or value.op=="OpMul","unsupported upstream prepull operator")
+            local left,right=prepullSeconds(value.lhs,depth+1),prepullSeconds(value.rhs,depth+1)
+            if value.op=="OpAdd" then return left+right end
+            return left*right
+        elseif key=="const" then
+            fields(value,{val=true})
+            local amount=type(value.val)=="string" and tonumber(value.val:match("^([%+%-]?%d+%.?%d*)s?$"))
+            assert(amount and math.abs(amount)<=600,"invalid upstream prepull constant")
+            return amount
+        elseif key=="auraDuration" then
+            fields(value,{auraId=true})
+            return assert(auraDurations[identifier(value.auraId)],"unknown upstream prepull aura")/1000
+        end
+        local timeField=({spellCastTime="castMs",spellTravelTime="travelMs",spellGcdHastedDuration="gcdMs"})[key]
+        assert(timeField,"unsupported upstream prepull value")
+        fields(value,{spellId=true})
+        local action=assert(spells[identifier(value.spellId)],"unknown upstream prepull spell")
+        return (action[timeField] or 0)/1000
+    end
+    local prepull={}
+    if rotation.prepullActions~=nil then
+        assert(type(rotation.prepullActions)=="table" and #rotation.prepullActions<=10,"invalid upstream prepull actions")
+        for _,entry in ipairs(rotation.prepullActions) do
+            fields(entry,{action=true,doAtValue=true})
+            fields(entry.action,{castSpell=true})
+            fields(entry.action.castSpell,{spellId=true})
+            local action=assert(spells[identifier(entry.action.castSpell.spellId)],"unknown upstream prepull cast")
+            prepull[#prepull+1]={action=action.id,atMs=math.floor(prepullSeconds(entry.doAtValue,1)*1000+.5)}
+        end
+        table.sort(prepull,function(left,right) return left.atMs<right.atMs end)
     end
     local function aura(node)
         fields(node,{auraId=true,includeReactionTime=true})
@@ -287,5 +326,5 @@ function M.fromUpstream(rotation,profile)
     end
     append(rotation.priorityList,nil,1)
     assert(#policy>0,"empty upstream APL")
-    return policy
+    return policy,#prepull>0 and prepull or nil
 end

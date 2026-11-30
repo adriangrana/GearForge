@@ -191,6 +191,21 @@ local function validate(p)
             end
         end
     end
+    if p.prepull~=nil then
+        assert(type(p.prepull)=="table" and #p.prepull<=10,"invalid prepull schedule")
+        local previous=-60001
+        for _,entry in ipairs(p.prepull) do
+            local at=number(entry.atMs,-60000,-1,"prepull time",true)
+            local action=ids[entry.action]
+            assert(at>previous and action and action.enabled~=false and not action.triggeredOnly and not action.channel
+                and not action.periodic and not action.proc and not action.resetsSwing and not action.combo
+                and not action.refundOnMiss and not action.meleeWhite and not action.meleeSpecial
+                and at+action.castMs<=0,"unsupported prepull action")
+            assert(action.kind=="utility" or (action.kind=="damage" and at+action.castMs+(action.travelMs or 0)>=0),
+                "prepull damage cannot land before combat")
+            previous=at
+        end
+    end
     for _,action in ipairs(p.actions) do
         if action.travelMs~=nil then
             number(action.travelMs,0,600000,"projectile travel time",true)
@@ -240,15 +255,13 @@ end
 function M.prepare(profile)
     validate(profile)
     local prepared=copy(profile)
+    if prepared.talentSnapshot then ns.TalentEffects.apply(prepared,prepared.talentSnapshot) end
     if prepared.upstreamAPL then
-        assert(not prepared.apl,"ambiguous APL policy")
-        prepared.apl=ns.APL.fromUpstream(prepared.upstreamAPL,prepared)
+        assert(not prepared.apl and not prepared.prepull,"ambiguous APL policy")
+        prepared.apl,prepared.prepull=ns.APL.fromUpstream(prepared.upstreamAPL,prepared)
         prepared.upstreamAPL=nil
     end
-    if prepared.talentSnapshot then
-        ns.TalentEffects.apply(prepared,prepared.talentSnapshot)
-        validate(prepared)
-    end
+    if profile.talentSnapshot or profile.upstreamAPL then validate(prepared) end
     ns.APL.compile(prepared)
     return prepared
 end
@@ -267,12 +280,13 @@ local function sharesSchool(left,right)
     return false
 end
 local function iteration(p,random)
-    local queue=ns.EventQueue.new()
-    local now,gcd,eventCount=0,0,0
+    local start=p.prepull and p.prepull[1] and p.prepull[1].atMs or 0
+    local queue=ns.EventQueue.new(start)
+    local now,gcd,eventCount=start,start,0
     local casting,decisionAt,decisionVersion=false,nil,0
     local procReady,sharedReady,charges={},{},{}
     local activeChannel
-    local resourceModel=ns.ResourceModel.new(p.resources)
+    local resourceModel=ns.ResourceModel.new(p.resources,start)
     local ready,resources,totals,actions,periodics={},resourceModel.values,{damage=0,heal=0},{},{}
     local spent,wasted=resourceModel.spent,resourceModel.wasted
     local auras,known,actionById={},{},{}
@@ -296,12 +310,13 @@ local function iteration(p,random)
         enqueue(at,2,"completion",event)
     end
     local function decide(at)
+        at=math.max(0,at)
         if casting or at>=p.durationMs or (decisionAt and decisionAt<=at) then return end
         decisionAt=at;decisionVersion=decisionVersion+1
         enqueue(at,0,"decision",{version=decisionVersion})
     end
     local function earliest(action)
-        local at=math.max(now,ready[action.id] or 0,action.gcdMs>0 and gcd or 0)
+        local at=math.max(now,ready[action.id] or now,action.gcdMs>0 and gcd or now)
         if action.combo and action.combo.spend and resources.combo<1 then return math.huge end
         local charge=charges[action.id]
         if charge and charge.count==0 then at=math.max(at,charge.nextAt) end
@@ -309,7 +324,7 @@ local function iteration(p,random)
             local aura=auras[action.consumeAura.id]
             if not aura or aura.expires<=now or aura.stacks<action.consumeAura.stacks then return math.huge end
         end
-        if action.sharedCooldown then at=math.max(at,sharedReady[action.sharedCooldown.id] or 0) end
+        if action.sharedCooldown then at=math.max(at,sharedReady[action.sharedCooldown.id] or now) end
         for key,cost in pairs(action.costs) do
             at=math.max(at,resourceModel:availableAt(key,cost))
         end
@@ -415,41 +430,44 @@ local function iteration(p,random)
         else deal(action,amount,critical,effect.weapon) end
         return true
     end
+    local function startCast(choice,entry)
+        casting=true
+        consumeAura(choice,"start")
+        if choice.costTiming~="completion" then pay(choice) end
+        local charge=charges[choice.id]
+        if charge then
+            charge.count=charge.count-1
+            if not charge.nextAt then
+                charge.nextAt=now+choice.charges.rechargeMs
+                enqueue(charge.nextAt,1,"recharge",{action=choice})
+            end
+        end
+        ready[choice.id]=now+choice.cooldownMs+(choice.cooldownTiming=="completion" and choice.castMs or 0)
+        if choice.sharedCooldown then
+            sharedReady[choice.sharedCooldown.id]=now+choice.sharedCooldown.durationMs+
+                (choice.cooldownTiming=="completion" and choice.castMs or 0)
+        end
+        gcd=math.max(gcd,now+choice.gcdMs)
+        if choice.resetsSwing then
+            for _,swing in ipairs(p.actions) do
+                if swings[swing.id] then scheduleSwing(swing,now+choice.castMs+swing.autoSwing.intervalMs) end
+            end
+        end
+        enqueue(now+choice.castMs,2,"completion",{action=choice,entry=entry})
+    end
     local function handle(event)
         local action=event.payload and event.payload.action
-        if event.kind=="decision" then
+        if event.kind=="prepull" then
+            assert(not casting and earliest(action)<=now,"prepull action not ready at scheduled time")
+            startCast(action)
+        elseif event.kind=="decision" then
             if event.payload.version~=decisionVersion then return end
             decisionAt=nil
             if now>=p.durationMs then return end
             state.now=now
             local choice,nextAt,entry=ns.APL.choose(policy,state,earliest)
-            if not choice then
-                decide(nextAt)
-            elseif now+choice.castMs<=p.durationMs then
-                casting=true
-                consumeAura(choice,"start")
-                if choice.costTiming~="completion" then pay(choice) end
-                local charge=charges[choice.id]
-                if charge then
-                    charge.count=charge.count-1
-                    if not charge.nextAt then
-                        charge.nextAt=now+choice.charges.rechargeMs
-                        enqueue(charge.nextAt,1,"recharge",{action=choice})
-                    end
-                end
-                ready[choice.id]=now+choice.cooldownMs+(choice.cooldownTiming=="completion" and choice.castMs or 0)
-                if choice.sharedCooldown then
-                    sharedReady[choice.sharedCooldown.id]=now+choice.sharedCooldown.durationMs+
-                        (choice.cooldownTiming=="completion" and choice.castMs or 0)
-                end
-                gcd=math.max(gcd,now+choice.gcdMs)
-                if choice.resetsSwing then
-                    for _,swing in ipairs(p.actions) do
-                        if swings[swing.id] then scheduleSwing(swing,now+choice.castMs+swing.autoSwing.intervalMs) end
-                    end
-                end
-                enqueue(now+choice.castMs,2,"completion",{action=choice,entry=entry})
-            end
+            if not choice then decide(nextAt)
+            elseif now+choice.castMs<=p.durationMs then startCast(choice,entry) end
         elseif event.kind=="completion" then
             if action.autoSwing then
                 if swings[action.id]~=event.payload then return end
@@ -553,8 +571,9 @@ local function iteration(p,random)
         end
     end
     for _,incoming in ipairs(p.incomingRage or {}) do enqueue(incoming.atMs,1,"incoming_rage",incoming) end
+    for _,entry in ipairs(p.prepull or {}) do enqueue(entry.atMs,0,"prepull",{action=actionById[entry.action]}) end
     decide(0)
-    if resourceModel.hasTicks then enqueue(100,1,"resource_tick") end
+    if resourceModel.hasTicks then enqueue((math.floor(start/100)+1)*100,1,"resource_tick") end
     function trial:stepEvents(limit)
         number(limit,1,1000,"event batch",true)
         assert(self.status~="cancelled","job cancelled")

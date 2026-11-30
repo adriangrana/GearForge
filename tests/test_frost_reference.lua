@@ -17,6 +17,16 @@ assert(cast.spellId==10181 and cast.castMs==2500 and cast.costs.mana==260 and ca
 assert(baseline.talentCoverage.effectsComplete and not baseline.talentCoverage.combatComplete)
 local result=ns.CombatKernel.simulate(baseline,1)
 assert(result.actions.frostbolt.casts==4 and result.actions.frostbolt.hits==3 and result.spent.mana==1040)
+local spell={spellId={spellId=10181}}
+local rawAction={id="frostbolt",spellId=10181,modifierProvenance="base_without_talents",kind="damage",
+    castMs=3000,gcdMs=1500,cooldownMs=0,travelMs=1000,min=100,max=100,hit=1,crit=0,critMultiplier=1.5,
+    costs={},gains={}}
+local opening=ns.CombatKernel.prepare({source="synthetic",durationMs=1000,resources={},talentSnapshot=mage,
+    actions={rawAction},upstreamAPL={type="TypeAPL",priorityList={{action={castSpell=spell}}},
+    prepullActions={{action={castSpell=spell},doAtValue={math={op="OpMul",rhs={const={val="-1"}},
+        lhs={math={op="OpAdd",lhs={spellCastTime=spell},rhs={spellTravelTime=spell}}}}}}}}})
+assert(opening.prepull[1].atMs==-3500 and ns.CombatKernel.simulate(opening,1).dps==100)
+assert(rawAction.castMs==3000,"prepull timing must not modify raw inputs")
 stats.spellPower=40
 local alternative=assert(ns.FrostReference.build(mage,stats,encounter))
 local paired=ns.PerformanceCompare.newJob(baseline,alternative,2,12345)

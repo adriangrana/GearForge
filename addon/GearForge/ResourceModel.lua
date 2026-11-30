@@ -30,15 +30,15 @@ function M.validate(pool)
     elseif mode=="energy_ticks" then assert(pool.regenPerSecond==nil,"energy ticks cannot use continuous regeneration")
     else assert(pool.regenPerSecond==nil or pool.regenPerSecond==0,"event-only resource cannot regenerate") end
 end
-function M.new(pools)
+function M.new(pools,startMs)
     local manager={values={},spent={},generated={},wasted={},refunded={},hasTicks=false}
     local credited,suppressed,fiveSecond={},{},{}
-    local now=0
+    local now=startMs or 0
     for key,pool in pairs(pools) do
         M.validate(pool)
         manager.values[key]=pool.initial;manager.spent[key]=0;manager.generated[key]=0;manager.wasted[key]=0
         manager.refunded[key]=0
-        credited[key]=0;suppressed[key]=0;fiveSecond[key]=0
+        credited[key]=now;suppressed[key]=now;fiveSecond[key]=now
         if pool.model=="mana_five_second" or pool.model=="energy_ticks" then manager.hasTicks=true end
     end
     function manager:gain(key,amount)
