@@ -2,7 +2,7 @@
 
 Gear optimization and combat simulation for World of Warcraft: Forever.
 
-**0.1.1-alpha — P0, not yet a complete Top Gear simulator.** Target client interface 16001. Real client testing pending.
+**0.1.2-alpha — P0, not yet a complete Top Gear simulator.** Target client interface 16001. Real client testing pending.
 
 ## Install the addon
 
@@ -37,3 +37,7 @@ See [roadmap](docs/ROADMAP.md). MIT license. Independent community project, not 
 ## Leveling limitation
 
 The upstream simulator currently fixes CharacterLevel to 60 (sim/core/constants.go). The Player request has no level field. Do not use its DPS output as a level-46 prediction. Level-aware combat simulation requires a separately validated engine. Schema v2 exports item metadata when available and records missing modifier data explicitly. Real-client verification is pending.
+
+## In-game weapon comparison (Mage alpha)
+
+`/gearforge` or `/gearforge compare` lists current weapon stats and alternatives from bags, including a dagger or sword plus a held offhand. It compares reported item stats, not DPS. It excludes fishing poles and items above the character level; actual equip restrictions, weapon proficiency, effects, enchants and set bonuses are not modeled. `/gearforge export` still opens JSON. The full itemString is preserved; the classic suffix field may be zero for items with additional bonus fields.

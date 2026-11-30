@@ -13,3 +13,5 @@ No CierzoAI dependency. No automatic gear changes, combat actions, game memory a
 ## P0 findings from the first live test
 
 Client 1.60.1, build 71139, interface 16001: addon loaded, 16 occupied equipment slots, 61 bag entries, trait capture reports ok. No full correctness claim yet. Schema v1 copied hyperlinks as display labels. Schema v2 exports plain item payload, explicit modifier IDs and available item stats/metadata. Validate with a random-suffix item. Upstream CharacterLevel is fixed at 60; lower-level DPS integration is blocked until a level-aware engine is validated. Do not commit personal snapshots.
+
+Schema v2 live capture confirmed for 77 items; an enchant ID is populated and item stats are available. Modern bonus fields can represent suffixes independently of classic randomSuffixId. v0.1.2 adds static Mage weapon comparison (not combat simulation), pending client validation.

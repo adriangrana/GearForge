@@ -1,4 +1,5 @@
 -- GearForge: read-only snapshot exporter. No combat automation or network I/O.
+local _, ns = ...
 local GF = {}
 local frame = CreateFrame("Frame")
 local arrayMT = {}
@@ -135,7 +136,7 @@ function GF.capture()
     end
     local talents, talentStatus = captureTalents()
     local snapshot = {
-        schemaVersion=2, addonVersion="0.1.1-alpha", capturedAt=time(),
+        schemaVersion=2, addonVersion="0.1.2-alpha", capturedAt=time(),
         client={version=version,build=build,interface=interface,locale=GetLocale()},
         character={name=UnitName("player"), realm=GetRealmName(), class=class, race=race, level=UnitLevel("player")},
         equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, warnings=warnings
@@ -151,7 +152,7 @@ local function refresh()
     end
     return snapshot, encoded
 end
-local function show()
+local function show(mode)
     local snapshot, encoded = refresh()
     if not snapshot then return end
     if not GF.panel then
@@ -168,7 +169,7 @@ local function show()
         p:SetScript("OnDragStop", p.StopMovingOrSizing)
         local title = p:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
         title:SetPoint("TOPLEFT",16,-15)
-        title:SetText("GearForge | 0.1.1 alpha")
+        title:SetText("GearForge | 0.1.2 alpha")
         local close = CreateFrame("Button",nil,p,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT",-2,-2)
         local status = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -186,15 +187,23 @@ local function show()
         local hint = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
         hint:SetPoint("BOTTOMLEFT",16,18)
         hint:SetText("Ctrl+C | /reload saves snapshot to disk | No DPS calculation yet")
-        GF.panel, GF.edit, GF.status = p,edit,status
+        GF.panel, GF.edit, GF.status, GF.hint = p,edit,status,hint
         table.insert(UISpecialFrames,"GearForgeExportFrame")
     end
     GF.status:SetText(string.format("%s %s | Level %d | Equipped: %d | Bags: %d | Talents: %s",
         snapshot.character.race or "",snapshot.character.class or "",snapshot.character.level,#snapshot.equipped,#snapshot.bags,snapshot.talentStatus))
     GF.panel:Show()
-    GF.edit:SetText(encoded)
-    GF.edit:SetFocus()
-    GF.edit:HighlightText()
+    if mode == "compare" then
+        GF.hint:SetText("/gearforge export | Static stats only, not DPS")
+        GF.edit:SetText(ns.Compare.format(snapshot))
+        GF.edit:ClearFocus()
+        GF.edit:SetCursorPosition(0)
+    else
+        GF.hint:SetText("Ctrl+C | /reload saves snapshot | /gearforge compare")
+        GF.edit:SetText(encoded)
+        GF.edit:SetFocus()
+        GF.edit:HighlightText()
+    end
 end
 local pending = false
 local function schedule()
@@ -224,5 +233,6 @@ SlashCmdList.GEARFORGE = function(msg)
     if msg == "status" then
         local s = refresh()
         if s then print("GearForge: " .. #s.equipped .. " equipped, " .. #s.bags .. " bag entries; talents: " .. s.talentStatus) end
-    else show() end
+    elseif msg == "export" then show("export")
+    else show("compare") end
 end
