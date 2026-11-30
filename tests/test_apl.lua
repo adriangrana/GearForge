@@ -52,7 +52,32 @@ assert(ns.CombatKernel.prepare(imported).apl[1].condition.right==7000,"upstream 
 imported.upstreamAPL.priorityList[1].action.condition={auraIsActive={auraId={spellId=123},includeReactionTime=true}}
 assert(not pcall(ns.CombatKernel.prepare,imported),"unsupported conditions must never disappear")
 imported.upstreamAPL.prepullActions={{action={castSpell={spellId={spellId=100}}}}}
-assert(not pcall(ns.CombatKernel.prepare,imported),"prepull must block until implemented")
+assert(not pcall(ns.CombatKernel.prepare,imported),"prepull without timing must be rejected")
+local grant,react=action("grant"),action("react")
+grant.kind="utility";grant.min=0;grant.max=0;grant.castMs=0;grant.gcdMs=0;grant.cooldownMs=20000;grant.spellId=9001
+grant.aura={id="target:chill",spellId=12579,target=true,durationMs=15000,maxStacks=5,stacks=5}
+react.castMs=0;react.spellId=10161
+local targetStacks={auraId={spellId=12579},sourceUnit={type="CurrentTarget"},includeReactionTime=true}
+local reactive={source="synthetic",durationMs=350,reactionMs=350,resources={},actions={grant,react},
+    upstreamAPL={type="TypeAPL",priorityList={
+        {action={condition={cmp={op="OpEq",lhs={auraNumStacks=targetStacks},rhs={const={val="5"}}}},
+            castSpell={spellId={spellId=10161}}}},
+        {action={castSpell={spellId={spellId=9001}}}},
+    }}}
+assert(not ns.CombatKernel.simulate(reactive,1).actions.react,"target stacks must not be visible before reacting")
+reactive.durationMs=351
+assert(ns.CombatKernel.simulate(reactive,1).actions.react.casts==1,"reaction threshold must wake the APL")
+targetStacks.sourceUnit=nil
+assert(not pcall(ns.CombatKernel.prepare,reactive),"target debuff must not resolve as a player aura")
+grant.aura.target=nil
+grant.aura.durationMs=500
+reactive.upstreamAPL.priorityList[1].action.condition={auraIsActive={auraId={spellId=12579},includeReactionTime=true}}
+reactive.durationMs=350
+assert(not ns.CombatKernel.simulate(reactive,1).actions.react,"active aura must respect reaction time")
+reactive.durationMs=351
+assert(ns.CombatKernel.simulate(reactive,1).actions.react.casts==1,"active aura must wake at the reaction threshold")
+grant.aura.durationMs=250
+assert(not ns.CombatKernel.simulate(reactive,1).actions.react,"expired auras must not become visible")
 local first,second,probe=action("first"),action("second"),action("probe")
 first.cooldownMs=20000;second.cooldownMs=20000;probe.cooldownMs=20000
 first.sharedCooldown={id="group",durationMs=6000};second.sharedCooldown={id="group",durationMs=6000}

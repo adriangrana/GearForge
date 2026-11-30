@@ -20,7 +20,15 @@ def item_effects(raw):
     effect, = item["itemEffects"]
     if effect["buffId"] != 23271 or set(effect["scalingOptions"]) != {"0"}:
         raise ValueError("Unexpected on-use effect")
-    return {18820: {"requiredLevel": item["reqLvl"], "effect": effect}}
+    result = {18820: {"requiredLevel": item["reqLvl"], "effect": effect}}
+    for item_id in (22403, 18814):
+        neck = next(row for row in catalog["items"] if row["id"] == item_id)
+        if (neck["type"] != 2 or set(neck["scalingOptions"]) != {"0"}
+                or any(neck.get(field) for field in ("itemEffects", "setName", "randomSuffixOptions", "classAllowlist"))):
+            raise ValueError(f"Unsupported properties in static neck {item_id}")
+        base = neck["scalingOptions"]["0"]
+        result[item_id] = {"requiredLevel": neck["reqLvl"], "itemLevel": base["ilvl"], "slot": 2, "stats": base["stats"]}
+    return result
 
 
 def class_flags(line):
@@ -104,7 +112,24 @@ def render(raw, sources, reference, items):
     lines.extend(f"[{spell}]={lua(row)}," for spell, row in spells.items())
     lines.append("},talents={")
     lines.extend(f"[{spell}]={lua(effects)}," for spell, effects in sorted(talents.items()))
-    lines.extend(["},", f"itemBlob={lua(ITEM_BLOB)},", f"items={lua(items)}", "}", ""])
+    cone_head = rows[10161][0]
+    cone_effect = next(line for line in rows[10161] if "E_SCHOOL_DAMAGE," in line)
+    frost = {"cone": {"level": int(num(cone_head, "SpellLevel")), "gcdMs": int(num(cone_head, "GCDMs")),
+                     "range": float(num(cone_effect, "RadiusMax")), "base": float(num(cone_effect, "BasePoints")),
+                     "baseLevel": int(num(cone_effect, "BaseLevel")), "cap": int(num(cone_effect, "MaxLevel")),
+                     "perLevel": float(num(cone_effect, "PPL")), "coefficient": float(num(cone_effect, "SPCoef"))},
+             "chill": {"durationMs": int(num(rows[12579][0], "DurationMs")),
+                       "damagePctPerStack": float(num(next(line for line in rows[12579] if "ID: 688253," in line), "BasePoints")),
+                       "coefficientPctPerStack": float(num(next(line for line in rows[12579] if "ID: 1364854," in line), "BasePoints"))}}
+    buffs = {}
+    for spell in (1459, 1460, 1461, 10156, 10157, 23028):
+        effect, = (line for line in rows[spell] if "Aura: dbcenums.A_MOD_STAT," in line
+                   and int(num(line, "Misc")) == 3)
+        buffs[spell] = {"class": "MAGE", "group": "arcaneIntellect", "stat": "intellect",
+                        "level": int(num(rows[spell][0], "SpellLevel")),
+                        "value": int(num(effect, "BasePoints"))}
+    lines.extend(["},", f"frost={lua(frost)},", f"buffs={lua(buffs)},",
+                  f"itemBlob={lua(ITEM_BLOB)},", f"items={lua(items)}", "}", ""])
     return "\n".join(lines)
 
 

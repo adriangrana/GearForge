@@ -27,7 +27,10 @@ function M.compile(profile)
         elseif node.kind=="cooldownMs" or node.kind=="charges" or node.kind=="chargeMs" then
             assert(actions[node.id],"unknown APL action")
             if node.kind~="cooldownMs" then assert(actions[node.id].charges,"action has no charges") end
-        elseif node.kind=="auraMs" or node.kind=="auraStacks" then assert(auras[node.id],"unknown APL aura")
+        elseif node.kind=="auraMs" or node.kind=="auraStacks" or node.kind=="auraActive" then
+            assert(auras[node.id],"unknown APL aura")
+            assert(node.reaction==nil or (node.kind~="auraMs" and node.reaction==true and profile.reactionMs~=nil),
+                "unsupported APL aura reaction")
         elseif node.kind=="dotMs" then
             assert((profile.targetCount or 1)==1 and actions[node.id] and actions[node.id].periodic,"APL requires a single-target periodic action")
         else assert(node.kind=="timeMs" or node.kind=="remainingMs" or node.kind=="targetCount","unknown APL value") end
@@ -96,8 +99,20 @@ local function value(node,state)
         if kind=="charges" then return charges.count,0,nextAt end
         return charges.nextAt and math.max(0,nextAt-state.now) or 0,charges.nextAt and -1 or 0,nextAt
     end
+    if kind=="auraStacks" and node.reaction then
+        local history=state.auraHistory[node.id]
+        if not history then return 0,0,math.huge end
+        local visibleAt=history.changedAt+state.reactionMs
+        if state.now<visibleAt then return history.previous,0,visibleAt end
+        return history.current,0,math.huge
+    end
     local aura=kind=="dotMs" and state.periodics[node.id] or (kind~="dotMs" and state.auras[node.id])
     if not aura or aura.expires<=state.now then return 0,0,math.huge end
+    if kind=="auraActive" then
+        local visibleAt=node.reaction and aura.startedAt+state.reactionMs or state.now
+        if state.now<visibleAt then return 0,0,math.min(visibleAt,aura.expires) end
+        return 1,0,aura.expires
+    end
     if kind=="auraStacks" then return aura.stacks,0,aura.expires end
     return aura.expires-state.now,-1,aura.expires
 end
@@ -148,16 +163,17 @@ function M.fromUpstream(rotation,profile)
     end
     fields(rotation,{type=true,prepullActions=true,priorityList=true,groups=true})
     assert(rotation.type=="TypeAPL","unsupported upstream rotation type")
-    local spells,auras,groups,auraDurations={},{},{},{}
+    local spells,auras,groups,auraDurations,targetAuras={},{},{},{},{}
     for _,action in ipairs(profile.actions) do
         if action.spellId then
             assert(not spells[action.spellId],"ambiguous upstream spell mapping")
             spells[action.spellId]=action
         end
         if action.aura and action.aura.spellId then
-            assert(not auras[action.aura.spellId],"ambiguous upstream aura mapping")
-            auras[action.aura.spellId]=action.aura.id
-            auraDurations[action.aura.spellId]=action.aura.durationMs
+            local registry=action.aura.target and targetAuras or auras
+            assert(not registry[action.aura.spellId],"ambiguous upstream aura mapping")
+            registry[action.aura.spellId]=action.aura.id
+            if not action.aura.target then auraDurations[action.aura.spellId]=action.aura.durationMs end
         end
     end
     for _,group in ipairs(rotation.groups or {}) do
@@ -209,10 +225,17 @@ function M.fromUpstream(rotation,profile)
         end
         table.sort(prepull,function(left,right) return left.atMs<right.atMs end)
     end
-    local function aura(node)
-        fields(node,{auraId=true,includeReactionTime=true})
-        assert(not node.includeReactionTime,"reaction-time APL is not implemented")
-        local id=auras[identifier(node.auraId)]
+    local function aura(node,allowReaction)
+        fields(node,{auraId=true,includeReactionTime=true,sourceUnit=true})
+        assert(node.includeReactionTime==nil or type(node.includeReactionTime)=="boolean","invalid APL reaction flag")
+        local registry=auras
+        if node.sourceUnit~=nil then
+            fields(node.sourceUnit,{type=true})
+            assert(node.sourceUnit.type=="CurrentTarget" and (profile.targetCount or 1)==1,"unsupported APL aura unit")
+            registry=targetAuras
+        end
+        assert(not node.includeReactionTime or (allowReaction and profile.reactionMs~=nil),"unsupported APL aura reaction")
+        local id=registry[identifier(node.auraId)]
         assert(id,"unimplemented upstream aura")
         return id
     end
@@ -258,7 +281,9 @@ function M.fromUpstream(rotation,profile)
             return {kind="cooldownMs",id=action.id},"ms"
         end
         if key=="auraNumStacks" or key=="auraRemainingTime" then
-            return {kind=key=="auraNumStacks" and "auraStacks" or "auraMs",id=aura(value)},key=="auraNumStacks" and "number" or "ms"
+            local stacks=key=="auraNumStacks"
+            return {kind=stacks and "auraStacks" or "auraMs",id=aura(value,stacks),
+                reaction=value.includeReactionTime or nil},stacks and "number" or "ms"
         end
         if key=="dotRemainingTime" then return dot(value),"ms" end
         error("unsupported upstream APL value: "..tostring(key))
@@ -288,7 +313,8 @@ function M.fromUpstream(rotation,profile)
             assert(operators[value.op] and leftUnit==rightUnit,"unsupported upstream comparison units")
             return {op=operators[value.op],left=left,right=right}
         elseif key=="auraIsActive" or key=="auraIsInactive" then
-            return {op=key=="auraIsActive" and "gt" or "eq",left={kind="auraMs",id=aura(value)},right=0}
+            return {op=key=="auraIsActive" and "gt" or "eq",left={kind="auraActive",id=aura(value,true),
+                reaction=value.includeReactionTime or nil},right=0}
         elseif key=="dotIsActive" then
             return {op="gt",left=dot(value),right=0}
         end

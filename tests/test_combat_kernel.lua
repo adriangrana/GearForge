@@ -4,6 +4,8 @@ assert(loadfile("addon/GearForge/ResourceModel.lua"))("GearForge",ns)
 assert(loadfile("addon/GearForge/APL.lua"))("GearForge",ns)
 assert(loadfile("addon/GearForge/CombatKernel.lua"))("GearForge",ns)
 local K=ns.CombatKernel
+assert(K.nextTrialSeed(12345)==595905495 and K.nextTrialSeed(595905495)==1558181227,
+        "trial seeds must not advance by the same step as combat rolls")
 local function action(id)
  return {id=id,kind="damage",castMs=2000,gcdMs=1500,cooldownMs=0,min=100,max=100,
          hit=1,crit=0,critMultiplier=2,costs={},gains={}}
@@ -92,6 +94,14 @@ hitAction.proc.trigger="crit"
 assert(K.simulate(procProfile,8).actions.proc==nil)
 hitAction.crit=1
 assert(K.simulate(procProfile,8).actions.proc.casts==4)
+local secondProc=action("secondProc")
+secondProc.castMs=0;secondProc.gcdMs=0;secondProc.triggeredOnly=true
+procProfile.actions[3]=secondProc
+hitAction.procs={hitAction.proc,{trigger="hit",chance=1,icdMs=0,action="secondProc",phase="castResult"}}
+assert(not pcall(K.newTrial,procProfile,8),"single and multiple proc declarations are exclusive")
+hitAction.proc=nil
+local independent=K.simulate(procProfile,8)
+assert(independent.actions.proc.casts==4 and independent.actions.secondProc.casts==10,"procs have independent cooldowns")
 procAction.proc={trigger="hit",chance=1,icdMs=0,action="proc"}
 assert(not pcall(K.newTrial,procProfile,8))
 for seed=1,50 do
@@ -321,4 +331,25 @@ opening.upstreamAPL={type="TypeAPL",priorityList={{action={castSpell=identifier}
                 lhs={math={op="OpAdd",lhs={spellCastTime=identifier},rhs={spellTravelTime=identifier}}}}}}}}
 local translated=K.prepare(opening)
 assert(translated.prepull[1].atMs==-2500 and K.simulate(translated,1).dps==100)
+opening.actions[2]=secondProc
+opener.proc={trigger="hit",chance=1,icdMs=0,action="secondProc"}
+assert(K.simulate(opening,1).actions.secondProc.casts==1,"the opening impact may trigger a proc at combat start")
+opener.proc.phase="castResult"
+assert(not pcall(K.prepare,opening),"prepull cast-result procs remain unsupported")
+local bolt,cone,chill=action("bolt"),action("cone"),action("chill")
+bolt.travelMs=500;bolt.cooldownMs=20000
+bolt.proc={trigger="hit",chance=1,icdMs=0,action="chill"}
+chill.kind="utility";chill.triggeredOnly=true;chill.castMs=0;chill.gcdMs=0;chill.min=0;chill.max=0
+chill.aura={id="chill",target=true,durationMs=15000,maxStacks=5,stacks=5}
+cone.castMs=0;cone.gcdMs=0;cone.cooldownMs=100
+cone.targetStackDamage={id="chill",basePerStack=7,powerCoefficientPerStack=.07,multiplierPerStack=.2}
+local chilled=profile(bolt)
+chilled.durationMs=2800;chilled.actions={bolt,cone,chill};chilled.reactionMs=50
+chilled.apl={{action="cone",condition={op="eq",left={kind="auraStacks",id="chill",reaction=true},right=5}},
+        {action="bolt"}}
+local cold=K.simulate(chilled,1).actions.cone
+assert(cold.casts==1 and cold.hits==1 and cold.total==270,"Cone uses and consumes all five stacks on hit")
+cone.hit=0
+cold=K.simulate(chilled,1).actions.cone
+assert(cold.casts==3 and cold.hits==0,"a missed Cone leaves the stacks available")
 print("combat kernel tests passed")

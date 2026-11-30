@@ -12,6 +12,7 @@ end
 local function validate(p)
     assert(type(p)=="table" and p.source=="synthetic","only synthetic profiles are enabled")
     number(p.durationMs,1,600000,"durationMs",true)
+    if p.reactionMs~=nil then number(p.reactionMs,0,5000,"reaction time",true) end
     if p.targetCount~=nil then number(p.targetCount,1,40,"target count",true) end
     assert(type(p.resources)=="table" and type(p.actions)=="table" and #p.actions>=1 and #p.actions<=100,"invalid resources/actions")
     local ids={}
@@ -126,13 +127,22 @@ local function validate(p)
                 number(rage.offHandMultiplier,0,100,"off-hand rage multiplier")
             end
         end
-        if a.proc then
-            assert(a.proc.trigger=="hit" or a.proc.trigger=="crit","unsupported proc trigger")
-            number(a.proc.chance,0,1,"proc probability")
-            number(a.proc.icdMs,0,600000,"proc cooldown",true)
+        if a.procs~=nil then
+            assert(not a.proc and type(a.procs)=="table" and #a.procs>=1 and #a.procs<=8,"invalid proc list")
+            for index in pairs(a.procs) do
+                assert(type(index)=="number" and index%1==0 and index>=1 and index<=#a.procs,"invalid proc list")
+            end
+        end
+        for index=1,a.procs and #a.procs or (a.proc and 1 or 0) do
+            local proc=a.procs and a.procs[index] or a.proc
+            assert(type(proc)=="table" and (proc.trigger=="hit" or proc.trigger=="crit"),"unsupported proc trigger")
+            number(proc.chance,0,1,"proc probability")
+            number(proc.icdMs,0,600000,"proc cooldown",true)
         end
         if a.aura then
             assert(type(a.aura.id)=="string" and a.aura.id~="","invalid aura id")
+            assert(a.aura.target==nil or (a.aura.target==true and (p.targetCount or 1)==1 and not a.aura.power),
+                "unsupported target aura")
             number(a.aura.durationMs,1,600000,"aura duration",true)
             number(a.aura.maxStacks,1,100,"aura max stacks",true)
             number(a.aura.stacks,1,a.aura.maxStacks,"aura stacks",true)
@@ -148,7 +158,7 @@ local function validate(p)
             end
         end
         if a.kind=="utility" then
-            assert(a.min==0 and a.max==0 and not a.periodic and not a.channel and not a.proc,"utility cannot deal damage or trigger damage procs")
+            assert(a.min==0 and a.max==0 and not a.periodic and not a.channel and not a.proc and not a.procs,"utility cannot deal damage or trigger damage procs")
         end
         assert(a.costTiming==nil or a.costTiming=="start" or a.costTiming=="completion","invalid cost timing")
         assert(a.cooldownTiming==nil or a.cooldownTiming=="start" or a.cooldownTiming=="completion","invalid cooldown timing")
@@ -198,15 +208,32 @@ local function validate(p)
             local at=number(entry.atMs,-60000,-1,"prepull time",true)
             local action=ids[entry.action]
             assert(at>previous and action and action.enabled~=false and not action.triggeredOnly and not action.channel
-                and not action.periodic and not action.proc and not action.resetsSwing and not action.combo
+                and not action.periodic and not action.resetsSwing and not action.combo
                 and not action.refundOnMiss and not action.meleeWhite and not action.meleeSpecial
                 and at+action.castMs<=0,"unsupported prepull action")
             assert(action.kind=="utility" or (action.kind=="damage" and at+action.castMs+(action.travelMs or 0)>=0),
                 "prepull damage cannot land before combat")
+            for index=1,action.procs and #action.procs or (action.proc and 1 or 0) do
+                local proc=action.procs and action.procs[index] or action.proc
+                assert((proc.phase or "impact")=="impact","prepull proc must wait for impact")
+            end
             previous=at
         end
     end
     for _,action in ipairs(p.actions) do
+        if action.targetStackDamage then
+            local modifier=action.targetStackDamage
+            assert((p.targetCount or 1)==1 and action.kind=="damage" and not action.channel and not action.periodic
+                and not action.travelMs and not action.meleeWhite and not action.meleeSpecial,"unsupported target stack damage")
+            local found=false
+            for _,source in ipairs(p.actions) do
+                if source.aura and source.aura.target and source.aura.id==modifier.id then found=true end
+            end
+            assert(found,"unknown target stack damage aura")
+            number(modifier.basePerStack,0,1e9,"target stack base damage")
+            number(modifier.powerCoefficientPerStack,0,100,"target stack coefficient")
+            number(modifier.multiplierPerStack,0,10,"target stack multiplier")
+        end
         if action.travelMs~=nil then
             number(action.travelMs,0,600000,"projectile travel time",true)
             assert(action.kind=="damage" and not action.meleeWhite and not action.meleeSpecial and not action.channel
@@ -228,11 +255,12 @@ local function validate(p)
             end
             assert(found,"unknown or insufficient aura charge source")
         end
-        if action.proc then
-            local target=ids[action.proc.action]
+        for index=1,action.procs and #action.procs or (action.proc and 1 or 0) do
+            local proc=action.procs and action.procs[index] or action.proc
+            local target=ids[proc.action]
             assert(target and target.triggeredOnly and not target.autoSwing,"unknown triggered action")
             assert(not action.triggeredOnly or action.autoSwing,"recursive proc chains are unsupported")
-            local phase=action.proc.phase
+            local phase=proc.phase
             assert(phase==nil or phase=="impact" or phase=="castResult","unsupported proc phase")
             if phase=="castResult" then
                 assert(action.kind=="damage" and not action.meleeWhite and not action.meleeSpecial and not action.channel
@@ -272,6 +300,9 @@ local function rng(seed)
         return seed/2147483647
     end
 end
+function M.nextTrialSeed(seed)
+    return (seed*48271)%2147483647
+end
 local function sharesSchool(left,right)
     while left>0 and right>0 do
         if left%2==1 and right%2==1 then return true end
@@ -289,12 +320,13 @@ local function iteration(p,random)
     local resourceModel=ns.ResourceModel.new(p.resources,start)
     local ready,resources,totals,actions,periodics={},resourceModel.values,{damage=0,heal=0},{},{}
     local spent,wasted=resourceModel.spent,resourceModel.wasted
-    local auras,known,actionById={},{},{}
+    local auras,known,actionById,auraHistory={},{},{},{}
     for _,action in ipairs(p.actions) do known[action.id]=action.enabled~=false;actionById[action.id]=action end
     local policy=ns.APL.compile(p)
     local state={resources=resources,pools=p.resources,ready=ready,auras=auras,known=known,
         durationMs=p.durationMs,targetCount=p.targetCount or 1,resourceModel=resourceModel,
-        actions=actionById,sharedReady=sharedReady,charges=charges,periodics=periodics}
+        actions=actionById,sharedReady=sharedReady,charges=charges,periodics=periodics,
+        reactionMs=p.reactionMs,auraHistory=auraHistory}
     local trial={status="pending"}
     local function advance(to)
         resourceModel:advance(to)
@@ -330,12 +362,21 @@ local function iteration(p,random)
         end
         return at
     end
+    local function trackAuraStacks(id,old,new)
+        if p.reactionMs==nil or old==new then return end
+        local history=auraHistory[id]
+        local previous=old
+        if history and now-history.changedAt<p.reactionMs then previous=history.previous end
+        auraHistory[id]={previous=previous,current=new,changedAt=now}
+    end
     local function consumeAura(action,timing)
         local effect=action.consumeAura
         if not effect or effect.timing~=timing then return end
         local aura=auras[effect.id]
         if aura and aura.expires>now then
-            aura.stacks=math.max(0,aura.stacks-effect.stacks)
+            local previous=aura.stacks
+            aura.stacks=math.max(0,previous-effect.stacks)
+            trackAuraStacks(effect.id,previous,aura.stacks)
             if aura.stacks==0 then auras[effect.id]=nil end
         end
     end
@@ -344,13 +385,14 @@ local function iteration(p,random)
             resourceModel:spend(key,cost,action.channel and now+action.channel.intervalMs*action.channel.ticks)
         end
     end
-    local function powerBonus(action,effect)
+    local function powerBonus(action,effect,coefficient)
         local amount=0
-        if effect.spellPowerCoefficient then
+        coefficient=coefficient or effect.spellPowerCoefficient
+        if coefficient then
             for _,aura in pairs(auras) do
                 if aura.power and aura.expires>now and sharesSchool(aura.power.schoolMask,effect.schoolMask) then
                     local power=action.kind=="heal" and aura.power.healing or aura.power.damage
-                    amount=amount+power*aura.stacks*effect.spellPowerCoefficient
+                    amount=amount+power*aura.stacks*coefficient
                 end
             end
         end
@@ -376,12 +418,16 @@ local function iteration(p,random)
         return roll<threshold+crit and "crit" or "hit"
     end
     local function triggerProc(action,critical,phase)
-        local proc=action.proc
-        if proc and (proc.phase or "impact")==phase and (proc.trigger=="hit" or critical)
-            and now>=(procReady[action.id] or 0) and random()<proc.chance then
-            procReady[action.id]=now+proc.icdMs
-            local candidate=actionById[proc.action]
-            if candidate.enabled~=false then enqueue(now,2,"completion",{action=candidate,triggered=true}) end
+        for index=1,action.procs and #action.procs or (action.proc and 1 or 0) do
+            local proc=action.procs and action.procs[index] or action.proc
+            local ready=procReady[action.id]
+            if (proc.phase or "impact")==phase and (proc.trigger=="hit" or critical)
+                and now>=(ready and ready[index] or 0) and random()<proc.chance then
+                if not ready then ready={};procReady[action.id]=ready end
+                ready[index]=now+proc.icdMs
+                local candidate=actionById[proc.action]
+                if candidate.enabled~=false then enqueue(now,2,"completion",{action=candidate,triggered=true}) end
+            end
         end
     end
     local function deal(action,amount,critical,weapon)
@@ -412,6 +458,15 @@ local function iteration(p,random)
             if outcome=="miss" or outcome=="dodge" or outcome=="parry" then return false end
         elseif random()>=effect.hit then return false end
         local amount=effect.min+(effect.max-effect.min)*random()+powerBonus(action,effect)
+        local modifier=action.targetStackDamage
+        local targetAura=modifier and auras[modifier.id]
+        if targetAura and targetAura.expires>now then
+            local stacks=targetAura.stacks
+            amount=(amount+stacks*(modifier.basePerStack+powerBonus(action,effect,modifier.powerCoefficientPerStack)))
+                *(1+modifier.multiplierPerStack*stacks)
+            trackAuraStacks(modifier.id,stacks,0)
+            auras[modifier.id]=nil
+        end
         local critical
         if white then
             local weapon=effect.weapon
@@ -488,7 +543,9 @@ local function iteration(p,random)
                 local effect=action.aura
                 local previous=auras[effect.id]
                 local aura={stacks=math.min(effect.maxStacks,(previous and previous.stacks or 0)+effect.stacks),
+                    startedAt=previous and previous.expires>now and previous.startedAt or now,
                     expires=now+effect.durationMs,power=effect.power}
+                trackAuraStacks(effect.id,previous and previous.stacks or 0,aura.stacks)
                 auras[effect.id]=aura
                 enqueue(aura.expires,3,"expire",{id=effect.id,aura=aura})
             end
@@ -548,7 +605,11 @@ local function iteration(p,random)
             if activeChannel~=event.payload.channel then return end
             activeChannel=nil;casting=false;resourceModel:endChannel();decide(now)
         elseif event.kind=="expire" then
-            if auras[event.payload.id]==event.payload.aura then auras[event.payload.id]=nil;decide(now) end
+            local id=event.payload.id
+            if auras[id]==event.payload.aura then
+                trackAuraStacks(id,auras[id].stacks,0)
+                auras[id]=nil;decide(now)
+            end
         elseif event.kind=="tick" and periodics[action.id]==event.payload.instance then
             resolve(action,event.payload.effect,true)
             if event.payload.index<action.periodic.ticks then
@@ -625,7 +686,7 @@ function M.newJob(profile,iterations,seed)
         while self.done<self.total and used<count do
             self.status="running"
             if not trial then
-                trialSeed=(trialSeed*16807)%2147483647
+                trialSeed=M.nextTrialSeed(trialSeed)
                 trial=iteration(profile,rng(trialSeed))
             end
             local complete,consumed=trial:stepEvents(count-used)

@@ -48,7 +48,15 @@ function M.apply(profile,snapshot)
     end
     for _,talent in ipairs(mapping.unresolved) do
         local effects=classHandlers[talent.field] and ns.SpellMechanicData.talents[talent.spellId]
-        if not effects then coverage.unresolved[#coverage.unresolved+1]={definitionId=talent.definitionId,reason="handler_missing"}
+        if talent.field=="wintersChill" and snapshot.character.class=="MAGE" and profile.context
+            and profile.context.scope=="frostbolt_cone_reference" then
+            local bolt,cone,chill=profile.actions[1],profile.actions[2],profile.actions[3]
+            assert(bolt.id=="frostbolt" and bolt.proc and bolt.proc.action=="wintersChill"
+                and cone and cone.spellId==10161 and cone.targetStackDamage and cone.targetStackDamage.id=="wintersChill"
+                and chill and chill.id=="wintersChill" and chill.aura and chill.aura.spellId==12579,
+                "incomplete Winter's Chill reference binding")
+            coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="wintersChillReference"}
+        elseif not effects then coverage.unresolved[#coverage.unresolved+1]={definitionId=talent.definitionId,reason="handler_missing"}
         else
             for _,effect in ipairs(effects) do
                 local kind=operation(effect)
@@ -64,8 +72,14 @@ function M.apply(profile,snapshot)
                             elseif kind=="crit" or kind=="globalCrit" then action.crit=action.crit+value/100
                             elseif kind=="hit" or kind=="globalHit" then action.hit=action.hit+value/100
                             elseif kind=="direct" then
-                                action.min=action.min*(1+value/100);action.max=action.max*(1+value/100)
-                                if action.spellPowerCoefficient then action.spellPowerCoefficient=action.spellPowerCoefficient*(1+value/100) end
+                                local multiplier=1+value/100
+                                action.min=action.min*multiplier;action.max=action.max*multiplier
+                                if action.spellPowerCoefficient then action.spellPowerCoefficient=action.spellPowerCoefficient*multiplier end
+                                local target=action.targetStackDamage
+                                if target then
+                                    target.basePerStack=target.basePerStack*multiplier
+                                    target.powerCoefficientPerStack=target.powerCoefficientPerStack*multiplier
+                                end
                             elseif kind=="cost" then
                                 for key,cost in pairs(action.costs) do action.costs[key]=cost*math.max(0,1+value/100) end
                             elseif kind=="critBonus" then

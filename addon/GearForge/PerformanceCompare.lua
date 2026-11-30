@@ -17,6 +17,7 @@ function M.newJob(baseline,alternative,iterations,seed)
     assert((baseline.targetCount or 1)==(alternative.targetCount or 1),"target count differs")
     assert(equal(baseline.apl,alternative.apl),"APL policy differs")
     assert(equal(baseline.prepull,alternative.prepull),"prepull schedule differs")
+    assert(baseline.reactionMs==alternative.reactionMs,"reaction time differs")
     assert(equal(baseline.context,alternative.context),"character or encounter context differs")
     assert(equal(baseline.incomingRage,alternative.incomingRage),"incoming rage timelines differ")
     assert(equal(baseline.talentContext,alternative.talentContext),"talent configuration differs")
@@ -54,7 +55,7 @@ function M.newJob(baseline,alternative,iterations,seed)
         while self.done<self.total and used<count do
             self.status="running"
             if not trial then
-                if not baselineResult then self.seed=(self.seed*16807)%2147483647 end
+                if not baselineResult then self.seed=ns.CombatKernel.nextTrialSeed(self.seed) end
                 trial=ns.CombatKernel.newTrial(baselineResult and alternative or baseline,self.seed)
             end
             local complete,consumed=trial:stepEvents(count-used)

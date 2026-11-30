@@ -12,6 +12,8 @@ CaptureGuard.lua
 TalentData.lua
 TalentResolver.lua
 SpellMechanicData.lua
+BuffModel.lua
+EquipmentModel.lua
 TalentEffects.lua
 ItemEffects.lua
 GearOptions.lua
@@ -24,11 +26,11 @@ PerformanceCompare.lua
 SimulationRunner.lua
 DirectSpellData.lua
 SpellModel.lua
+MagicOutcome.lua
 FrostReference.lua
 DirectPreview.lua
 RatingModel.lua
 PreviewProfile.lua
-MagicOutcome.lua
 SwapModel.lua
 PreviewTooltip.lua
 Core.lua
