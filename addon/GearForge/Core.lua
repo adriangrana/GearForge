@@ -137,7 +137,7 @@ function GF.capture()
     end
     local talents, talentStatus, talentReason = captureTalents()
     local snapshot = {
-        schemaVersion=2, addonVersion="0.1.13-alpha", capturedAt=time(),
+        schemaVersion=2, addonVersion="0.1.14-alpha", capturedAt=time(),
         client={version=version,build=build,interface=interface,locale=GetLocale()},
         character={name=UnitName("player"), realm=GetRealmName(), class=class, race=race, level=UnitLevel("player")},
         equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, talentReason=talentReason, warnings=warnings,
@@ -156,13 +156,17 @@ local function refresh(quiet)
     end
     local ok, snapshot, encoded = pcall(GF.capture)
     if not ok then
+        ns.PreviewTooltip.invalidate()
         print("|cffff6666GearForge: capture failed:|r " .. tostring(snapshot))
         return nil
     end
     if not snapshot then
+        ns.PreviewTooltip.invalidate()
         if not quiet then print("GearForge: capture not saved (" .. tostring(encoded) .. "); previous data preserved.") end
         return nil
     end
+    local previewOK=pcall(ns.PreviewTooltip.refresh,snapshot)
+    if not previewOK then ns.PreviewTooltip.invalidate() end
     return snapshot, encoded
 end
 local function show(mode)
@@ -186,7 +190,7 @@ local function show(mode)
         p:SetScript("OnDragStop", p.StopMovingOrSizing)
         local title = p:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
         title:SetPoint("TOPLEFT",16,-15)
-        title:SetText("GearForge | 0.1.13 alpha")
+        title:SetText("GearForge | 0.1.14 alpha")
         local close = CreateFrame("Button",nil,p,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT",-2,-2)
         local status = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -260,6 +264,7 @@ pcall(frame.RegisterEvent,frame,"ACTIVE_COMBAT_CONFIG_CHANGED")
 frame:SetScript("OnEvent",function(_,event)
     if event == "PLAYER_LOGOUT" or event == "PLAYER_LEAVING_WORLD" then
         inWorld = false
+        ns.PreviewTooltip.invalidate()
         return
     elseif event == "PLAYER_ENTERING_WORLD" then
         inWorld = true
@@ -269,7 +274,10 @@ frame:SetScript("OnEvent",function(_,event)
                 if inWorld and not InCombatLockdown() then refresh(true) end
             end)
         end
-    elseif inWorld then schedule() end
+    elseif inWorld then
+        if event=="SPELLS_CHANGED" or event=="TRAIT_CONFIG_UPDATED" or event=="ACTIVE_COMBAT_CONFIG_CHANGED" or event=="PLAYER_LEVEL_UP" or event=="PLAYER_EQUIPMENT_CHANGED" then ns.PreviewTooltip.invalidate() end
+        schedule()
+    end
 end)
 SLASH_GEARFORGE1 = "/gearforge"
 SLASH_GEARFORGE2 = "/gearforgesim"
@@ -282,11 +290,15 @@ SlashCmdList.GEARFORGE = function(msg)
             local ok,reason=ns.PreviewTooltip.select(s,tonumber(previewId))
             print("GearForge: "..(ok and ("Direct benchmark enabled: "..reason) or reason))
         end
+    elseif msg == "preview auto" then
+        local s=refresh()
+        if s then ns.PreviewTooltip.auto(s);print("GearForge: "..ns.PreviewTooltip.status()) end
     elseif msg == "preview off" then
         ns.PreviewTooltip.disable()
         print("GearForge: direct benchmark disabled.")
     elseif msg == "status" then
         local s = refresh()
+        if s then print("GearForge: "..ns.PreviewTooltip.status()) end
         if s then print("GearForge: " .. #s.equipped .. " equipped, " .. #s.bags .. " bag entries; talents: " .. s.talentStatus .. " (" .. #s.talents .. " entries)" .. (s.talentReason and "; " .. s.talentReason or "")) end
     elseif msg == "model" then show("model")
     elseif msg == "spellbook" then show("spellbook")

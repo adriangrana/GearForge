@@ -101,3 +101,7 @@ The opt-in direct-only tooltip benchmark now supports ordinary weapons, rings, t
 ### 0.1.13-alpha
 
 Higher-contrast item tooltip labels and shorter bright warnings. Added spell rating conversions from the pinned upstream `assets/db_inputs/basestats-forever/CombatRatings.txt` (all levels 1–60: crit 14, hit 10, haste 10 per percentage point). The direct-only benchmark now models generic spell haste rating changes through the current live cast time and haste percent, provided the resulting cast remains >=1500 ms. It refuses ambiguous rating aliases and unresolved haste cases. Crit/hit conversions exist but are not yet included in damage; intellect, talents, procs, mana, encounter and full rotation remain unmodeled. Haste interactions require live validation. Run `lua tests/test_rating_model.lua`.
+
+### 0.1.14-alpha
+
+The partial native tooltip benchmark is enabled automatically by default after a valid in-world capture, with per-character settings persisted separately from the export. It chooses the supported learned cast-time direct spell with highest raw damage per cast second among candidates without a recorded individual cooldown. This is a generic fallback reference, not a detected spec or real rotation. Unsupported characters receive no numeric estimate. A toggle in `/gearforge` disables/enables the tooltip; `/gearforge preview SPELL_ID` remains an optional manual override, `/gearforge preview auto` resets it. Spell, talent, gear and level changes invalidate the old profile before recapture. Live validation and Lua tests pending.

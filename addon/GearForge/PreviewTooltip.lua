@@ -17,20 +17,45 @@ local function number(v)
     if issecretvalue and issecretvalue(v) then return nil end
     if type(v)=="number" and v==v and v~=math.huge and v~=-math.huge then return v end
 end
-function M.select(snapshot,id)
-    local selected
-    for _,row in ipairs(ns.SpellModel.known(snapshot)) do
-        if row.id==id then selected=row;break end
-    end
-    if not selected or selected.spellPowerCoefficient<=0 or selected.attackPowerCoefficient~=0 or
-       not number(selected.castMs) or selected.castMs<1500 then
-        return false,tr("Hechizo no compatible con esta prueba.","Spell not supported by this benchmark.")
-    end
-    if not M.install() then return false,tr("API de tooltip no disponible.","Tooltip API unavailable.") end
-    M.spell=selected
-    return true,selected.name
+local function settings()
+    if type(GearForgeSettings)~="table" then GearForgeSettings={mode="auto"} end
+    return GearForgeSettings
 end
-function M.disable() M.spell=nil end
+function M.refresh(snapshot)
+    M.spell=nil
+    local row,mode=ns.PreviewProfile.resolve(ns.SpellModel.known(snapshot),settings())
+    M.mode=mode
+    if not row then return false,mode end
+    if not M.install() then M.mode="hook_unavailable";return false,M.mode end
+    M.spell=row
+    return true,row.name
+end
+function M.select(snapshot,id)
+    local row=ns.PreviewProfile.choose(ns.SpellModel.known(snapshot),id)
+    if not row then return false,tr("Hechizo no compatible con esta prueba.","Spell not supported by this benchmark.") end
+    if not M.install() then return false,tr("API de tooltip no disponible.","Tooltip API unavailable.") end
+    local s=settings()
+    s.mode="manual";s.spellId=id
+    return M.refresh(snapshot)
+end
+function M.disable()
+    local s=settings()
+    s.mode="off";s.spellId=nil
+    M.spell=nil;M.mode="off"
+end
+function M.auto(snapshot)
+    local s=settings()
+    s.mode="auto";s.spellId=nil
+    return M.refresh(snapshot)
+end
+function M.invalidate() M.spell=nil end
+function M.status()
+    local s=settings()
+    if s.mode=="off" then return tr("Tooltip: desactivado","Tooltip: off") end
+    if not M.spell then return tr("Tooltip: sin perfil compatible","Tooltip: no supported profile") end
+    return tr("Tooltip: ","Tooltip: ")..M.spell.name.." ("..
+        (M.mode=="manual" and tr("manual","manual") or tr("auto","auto"))..")"
+end
 local function append(tooltip)
     if tooltip~=GameTooltip or not M.spell or InCombatLockdown() then return end
     -- Avoid duplicate lines if tooltip processors run more than once.
@@ -103,7 +128,8 @@ local function append(tooltip)
     if #results==0 then return end
     tooltip:AddLine(" ")
     tooltip:AddLine("GearForge | "..tr("Prueba de daño directo","Direct damage benchmark"),1,.82,.35)
-    tooltip:AddLine(spell.name.." | "..tr("Poder con hechizos y celeridad","Spell power and haste"),1,.96,.87)
+    tooltip:AddLine(spell.name.." | "..(M.mode=="auto" and tr("Referencia automática","Automatic benchmark") or tr("Referencia manual","Manual benchmark")),1,.96,.87)
+    tooltip:AddLine(tr("Poder con hechizos y celeridad","Spell power and haste"),1,.96,.87)
     tooltip:AddDoubleLine(tr("DPS directo actual","Current direct DPS"),string.format("%.2f",results[1].baseline),1,.96,.87,1,1,1)
     for _,r in ipairs(results) do
         tooltip:AddLine(tr("Sustituye: ","Replaces: ")..r.replaces,1,.96,.87,true)

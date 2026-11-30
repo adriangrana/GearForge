@@ -69,10 +69,20 @@ local function create(refresh)
     p:SetBackdropColor(.055,.085,.075,.99);p:EnableMouse(true);p:SetMovable(true);p:RegisterForDrag("LeftButton")
     p:SetScript("OnDragStart",p.StartMoving);p:SetScript("OnDragStop",p.StopMovingOrSizing)
     local close=CreateFrame("Button",nil,p,"UIPanelCloseButton");close:SetPoint("TOPRIGHT",-3,-3)
-    local title=label(p,"GameFontNormalLarge",18,-16,600);title:SetText("GearForge | 0.1.13 alpha")
+    local title=label(p,"GameFontNormalLarge",18,-16,600);title:SetText("GearForge | 0.1.14 alpha")
     p.status=label(p,"GameFontHighlightSmall",18,-43,650)
     local update=button(p,tr("Actualizar","Refresh"),705,-40,112,25)
     update:SetScript("OnClick",refresh)
+    p.previewToggle=button(p,tr("Tooltip: auto","Tooltip: auto"),510,-11,140,25)
+    p.previewToggle:SetScript("OnClick",function()
+        if type(GearForgeSettings)=="table" and GearForgeSettings.mode~="off" then
+            ns.PreviewTooltip.disable()
+        else
+            GearForgeSettings={mode="auto"}
+        end
+        refresh()
+    end)
+    p.previewStatus=label(p,"GameFontHighlightSmall",18,-60,650)
     label(p,"GameFontNormal",18,-78,350):SetText(tr("Alternativas de las bolsas","Bag alternatives"))
     label(p,"GameFontNormal",400,-78,350):SetText(tr("Comparación de equipo","Equipment comparison"))
     p.search=CreateFrame("EditBox",nil,p,"InputBoxTemplate")
@@ -200,5 +210,7 @@ function M.show(snapshot,refresh)
     M.rows=ns.GearOptions.build(snapshot,dual);M.page=1;M.selected=nil
     local c=snapshot.character
     p.status:SetText((c.name or "").." · "..c.class.." · "..tr("Nivel ","Level ")..c.level.."  |  "..#snapshot.bags.." "..tr("entradas en bolsas","bag entries"))
+    p.previewStatus:SetText(ns.PreviewTooltip.status())
+    p.previewToggle:SetText(type(GearForgeSettings)=="table" and GearForgeSettings.mode=="off" and tr("Activar tooltip","Enable tooltip") or tr("Desactivar tooltip","Disable tooltip"))
     M.render();p:Show()
 end
