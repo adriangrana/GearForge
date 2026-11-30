@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GearForge</title>
+<style>
+:root{color-scheme:dark;--bg:#151d19;--panel:#202b25;--line:#34443b;--mint:#a4d5bb;--text:#e6eee8;--muted:#a2b0a7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:32px 22px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}h1{font-size:32px;margin:0;color:var(--mint)}h2{font-size:19px;margin:0 0 15px}p{line-height:1.55}small,.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:20px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:12px}.metric{background:#18231d;padding:16px;border-radius:8px}.metric strong{display:block;font-size:24px;margin-top:6px}select{background:#202b25;color:var(--text);padding:9px;border:1px solid var(--line);border-radius:7px;max-width:100%}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line)}th:not(:first-child),td:not(:first-child){text-align:right;white-space:nowrap}.tablewrap{overflow:auto}.positive{color:#9bdbb4}.negative{color:#f2a4a4}.notice{color:#e6ca90}button{background:var(--mint);color:#16241c;border:0;border-radius:7px;padding:9px 14px;cursor:pointer}#status{max-width:100%}
+</style></head>
+<body><main><header><div><small>LOCAL WORKSPACE / WORLD OF WARCRAFT: FOREVER</small><h1>GearForge</h1><p class="muted">Character equipment and stat comparison</p></div><button id="refresh">Refresh now</button></header>
+<p id="status" class="muted" role="status">Waiting for saved character data...</p>
+<section id="content" hidden><div class="panel"><label for="character">Character </label><select id="character"></select><h2 id="name" style="margin-top:18px"></h2><div id="metrics" class="grid"></div><p id="saved" class="muted"></p></div>
+<div class="panel"><h2>Weapon comparison</h2><p id="warning" class="notice"></p><div class="tablewrap"><table id="comparison"></table></div></div>
+<div class="panel"><h2>Equipped items</h2><div class="tablewrap"><table id="equipment"></table></div></div></section></main>
+<script>
+const $=id=>document.getElementById(id);
+let records=[], busy=false;
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
+function row(table,values,header=false){const r=el('tr');for(const value of values){let cell=el(header?'th':'td',typeof value==='object'?value.text:value,typeof value==='object'?value.cls:null);r.append(cell);}table.append(r);}
+function render(){
+ const record=records.find(r=>r.id===$('character').value)||records[0];
+ if(!record){$('content').hidden=true;return;}
+ $('content').hidden=false;const s=record.snapshot,c=s.character,cmp=record.comparison;
+ $('name').textContent=(c.name||'Character')+' — '+c.class+' · Level '+c.level;
+ $('saved').textContent='Last disk save: '+new Date(record.savedAt*1000).toLocaleString()+' · /reload or logout writes fresh data.';
+ $('metrics').replaceChildren();
+ for(const [label,val] of [['Equipped',s.equipped.length],['Bag entries',s.bags.length],['Talent points',s.talents.reduce((n,t)=>n+(Number(t.rank)||0),0)],['Client',s.client?.version||'Unknown']]){
+ const m=el('div',undefined,'metric');m.append(el('small',label),el('strong',val));$('metrics').append(m);}
+ $('warning').textContent=cmp.warning;
+ const t=$('comparison');t.replaceChildren();const keys=Object.keys(cmp.labels||{}).filter(k=>cmp.rows.some(r=>r.stats[k]!==0||r.delta[k]!==0));
+ row(t,['Combination',...keys.map(k=>cmp.labels[k])],true);
+ for(const r of cmp.rows){row(t,[(r.baseline?'Current: ':'')+r.name,...keys.map(k=>({text:r.stats[k]+' ('+(r.delta[k]>0?'+':'')+r.delta[k]+')',cls:r.delta[k]>0?'positive':r.delta[k]<0?'negative':''}))]);}
+ const e=$('equipment');e.replaceChildren();row(e,['Item','Slot','Item level','Spell power','Intellect'],true);
+ for(const i of s.equipped){row(e,[i.name||i.id,i.equipLoc||i.slot,i.itemLevel??'—',i.stats?.ITEM_MOD_SPELL_POWER_SHORT??0,i.stats?.ITEM_MOD_INTELLECT_SHORT??0]);}
+}
+async function refresh(){
+ if(busy)return;busy=true;
+ try{const resp=await fetch('/api/snapshots',{cache:'no-store'});if(!resp.ok)throw Error('HTTP '+resp.status);const data=await resp.json();
+ const old=records.find(r=>r.id===$('character').value)?.snapshot.character;
+ records=data.characters;$('character').replaceChildren();
+ for(const r of records){const c=r.snapshot.character;const o=el('option',(c.name||'Character')+' · '+c.class+' · '+c.level);o.value=r.id;if(old&&old.name===c.name&&old.realm===c.realm&&old.class===c.class)o.selected=true;$('character').append(o);}
+ $('status').textContent=(records.length?records.length+' saved character(s) · '+data.mode:'No saved data yet. Log into WoW and type /reload.')+(data.errors.length?' · '+data.errors.join('; '):'');
+ render();
+ }catch(e){$('status').textContent='Refresh failed: '+e.message+' — any visible data may be stale.';}finally{busy=false;}
+}
+$('character').addEventListener('change',render);$('refresh').addEventListener('click',refresh);refresh();setInterval(refresh,5000);
+</script></body></html>
