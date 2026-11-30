@@ -17,3 +17,11 @@ For development only, with valid upstream RaidSimRequest JSON files:
     python -m simulator.engine --engine "C:/path/to/wowsimcli.exe" --level 60 baseline.json alternative.json
 
 The existing legacy compare.py remains a low-level CLI experiment and does not apply these guards. Prefer engine.py for new work. UI simulation stays disabled until validated.
+
+## Real CLI smoke test
+
+Run from GearForge root after installing the pinned binary:
+
+    python -m simulator.engine --engine "C:/path/to/wowsimcli.exe" --level 60 --iterations 100 tests/fixtures/engine/frost-baseline.json tests/fixtures/engine/frost-no-head.json
+
+This tests actual CLI transport and metric extraction with upstream presets, not the user's level-46 Mage. Do not claim parity based on this test.

@@ -34,3 +34,5 @@ v0.1.4 live client: general spellbook capture reports 124 entries on the tested 
 
 
 User-reported test run after candidate enumeration: 10 tests passed (0.054 s). New engine bridge pins WoWSims Forever v1.0.19, supports only explicit level-60 individual APL requests and identical non-equipment comparison context. Real CLI validation, snapshot conversion and level-aware mechanics remain pending.
+
+User reports all 16 automated tests passed (0.041 s). Added a real-executable smoke fixture using official upstream level-60 presets, with identical settings and only the head slot changed. Execution remains pending.
