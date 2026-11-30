@@ -7,6 +7,55 @@ local function bounded(value,min,max)
     return type(value)=="number" and value>=min and value<=max
 end
 
+local function triggeredAura(id,aura)
+    return {id=id,kind="utility",castMs=0,gcdMs=0,cooldownMs=0,min=0,max=0,
+        hit=1,crit=0,critMultiplier=1,costs={},gains={},triggeredOnly=true,aura=aura}
+end
+local function winterBinding(rank)
+    local data=ns.SpellMechanicData.frost.chill
+    local effects=ns.SpellMechanicData.talents[11180]
+    return {trigger="hit",chance=effects[2].values[rank]/100,icdMs=0,action="wintersChill"},
+        triggeredAura("wintersChill",{id="wintersChill",spellId=12579,target=true,durationMs=data.durationMs,
+            maxStacks=effects[1].values[rank],stacks=1})
+end
+local function fingersBinding(rank)
+    local data=ns.SpellMechanicData.frost.fingers
+    local effects=ns.SpellMechanicData.talents[400647]
+    local charges=effects[1].values[rank]
+    return {trigger="hit",chance=effects[2].values[rank]/100,icdMs=0,action="fingersOfFrost"},
+        triggeredAura("fingersOfFrost",{id="fingersOfFrost",spellId=data.auraId,durationMs=data.durationMs,
+            maxStacks=charges,stacks=charges})
+end
+local function attachFingers(action,proc,frostbiteRank)
+    if frostbiteRank then
+        local freezeChance=ns.SpellMechanicData.talents[11071][1].values[frostbiteRank]/100
+        local remaining=(proc.chance-freezeChance)/(1-freezeChance)
+        action.procs=action.proc and {action.proc} or {}
+        action.proc=nil
+        if remaining>1e-9 then
+            action.procs[#action.procs+1]={trigger="hit",chance=remaining,icdMs=0,action="fingersOfFrost"}
+        end
+        action.procs[#action.procs+1]={trigger="hit",chance=freezeChance,icdMs=0,action="fingersOfFrost",phase="castResult"}
+    elseif action.proc then action.procs={action.proc,proc};action.proc=nil
+    else action.proc=proc end
+    action.spendAuraAfterCast={id="fingersOfFrost",delayMs=10}
+end
+
+local function bindClearcasting(profile,talent,actions)
+    local data=ns.SpellMechanicData.frost.clearcasting
+    local chance=ns.SpellMechanicData.talents[talent.spellId][1].values[talent.rank]/100
+    profile.actions[#profile.actions+1]=triggeredAura("clearcasting",
+        {id="clearcasting",spellId=12536,durationMs=data.durationMs,maxStacks=1,stacks=1})
+    for _,action in ipairs(actions) do
+        action.freeManaAura="clearcasting"
+        action.procs=action.procs or (action.proc and {action.proc} or {})
+        action.proc=nil
+        table.insert(action.procs,{trigger="hit",chance=chance,icdMs=data.icdMs,action="clearcasting",
+            group="mage_clearcast",oncePerTimestamp=true})
+    end
+    return chance,data.icdMs
+end
+
 local function buildProfile(snapshot,stats,encounter,withChill)
     local character=type(snapshot)=="table" and snapshot.character
     if type(character)~="table" or character.class~="MAGE" then return nil,"unsupported_class" end
@@ -59,22 +108,20 @@ local function buildProfile(snapshot,stats,encounter,withChill)
         for _,talent in ipairs(talents.unresolved) do if talent.field=="wintersChill" then chillRank=talent.rank end end
         if not chillRank then return nil,"winters_chill_not_learned" end
         local chill=ns.SpellMechanicData.frost.chill
-        local effects=ns.SpellMechanicData.talents[11180]
-        local rankStacks=effects[1].values[chillRank]
+        local proc,aura=winterBinding(chillRank)
+        local rankStacks=aura.aura.maxStacks
         local coneMechanic=ns.SpellMechanicData.spells[coneId]
         local amount=cone.base+(math.min(cone.cap,character.level)-cone.baseLevel)*cone.perLevel+stats.spellPower*cone.coefficient
         profile.context.scope="frostbolt_cone_reference"
         profile.reactionMs=encounter.reactionMs
-        profile.actions[1].proc={trigger="hit",chance=effects[2].values[chillRank]/100,icdMs=0,action="wintersChill"}
+        profile.actions[1].proc=proc
         profile.actions[2]={id="cone",spellId=coneId,modifierProvenance=stats.provenance,kind="damage",schoolMask=16,
             castMs=0,gcdMs=cone.gcdMs,cooldownMs=coneMechanic.categoryCooldownMs,min=amount,max=amount,
             hit=stats.hit,crit=stats.crit,critMultiplier=1.5,spellPowerCoefficient=cone.coefficient,
             costTiming="completion",costs={mana=coneMechanic.powers[1].cost},gains={},
             targetStackDamage={id="wintersChill",basePerStack=stats.spellPower*chill.coefficientPctPerStack/100,
                 powerCoefficientPerStack=chill.coefficientPctPerStack/100,multiplierPerStack=chill.damagePctPerStack/100}}
-        profile.actions[3]={id="wintersChill",kind="utility",castMs=0,gcdMs=0,cooldownMs=0,min=0,max=0,
-            hit=1,crit=0,critMultiplier=1,costs={},gains={},triggeredOnly=true,
-            aura={id="wintersChill",spellId=12579,target=true,durationMs=chill.durationMs,maxStacks=rankStacks,stacks=1}}
+        profile.actions[3]=aura
         table.insert(profile.upstreamAPL.priorityList,1,{action={condition={cmp={op="OpEq",
             lhs={auraNumStacks={sourceUnit={type="CurrentTarget"},auraId={spellId=12579},includeReactionTime=true}},
             rhs={const={val=tostring(rankStacks)}}}},castSpell={spellId={spellId=coneId}}}})
@@ -85,16 +132,11 @@ local function buildProfile(snapshot,stats,encounter,withChill)
         for _,talent in ipairs(talents.unresolved) do if talent.field=="fingersOfFrost" then rank=talent.rank end end
         if not rank then return nil,"fingers_of_frost_not_learned" end
         local fingers=ns.SpellMechanicData.frost.fingers
-        local effects=ns.SpellMechanicData.talents[400647]
-        local charges=effects[1].values[rank]
-        local proc={trigger="hit",chance=effects[2].values[rank]/100,icdMs=0,action="fingersOfFrost"}
+        local proc,aura=fingersBinding(rank)
         local bolt,cone=profile.actions[1],profile.actions[2]
-        bolt.procs={bolt.proc,proc};bolt.proc=nil
-        cone.proc=proc
-        for _,action in ipairs({bolt,cone}) do action.spendAuraAfterCast={id="fingersOfFrost",delayMs=10} end
-        profile.actions[4]={id="fingersOfFrost",kind="utility",castMs=0,gcdMs=0,cooldownMs=0,min=0,max=0,
-            hit=1,crit=0,critMultiplier=1,costs={},gains={},triggeredOnly=true,
-            aura={id="fingersOfFrost",spellId=fingers.auraId,durationMs=fingers.durationMs,maxStacks=charges,stacks=charges}}
+        attachFingers(bolt,proc)
+        attachFingers(cone,proc)
+        profile.actions[4]=aura
         profile.context.scope="frostbolt_cone_fingers_reference"
         if withLance then
             local unlocked
@@ -222,22 +264,11 @@ local function buildProfile(snapshot,stats,encounter,withChill)
         end
         for _,talent in ipairs(talents.unresolved) do
             if talent.field=="arcaneConcentration" then
-                local clear=ns.SpellMechanicData.frost.clearcasting
-                local chance=ns.SpellMechanicData.talents[talent.spellId][1].values[talent.rank]/100
-                profile.actions[#profile.actions+1]={id="clearcasting",kind="utility",triggeredOnly=true,
-                    castMs=0,gcdMs=0,cooldownMs=0,min=0,max=0,hit=1,crit=0,critMultiplier=1,costs={},gains={},
-                    aura={id="clearcasting",spellId=12536,durationMs=clear.durationMs,maxStacks=1,stacks=1}}
-                for _,action in ipairs({bolt,cone,lance}) do
-                    action.freeManaAura="clearcasting"
-                    action.procs=action.procs or (action.proc and {action.proc} or {})
-                    action.proc=nil
-                    table.insert(action.procs,{trigger="hit",chance=chance,icdMs=clear.icdMs,action="clearcasting",
-                        group="mage_clearcast",oncePerTimestamp=true})
-                end
+                local chance,icdMs=bindClearcasting(profile,talent,{bolt,cone,lance})
                 if blizzard then
                     blizzard.freeManaAura="clearcasting"
                     blizzard.procs=blizzard.procs or {}
-                    table.insert(blizzard.procs,{trigger="hit",chance=chance,icdMs=clear.icdMs,action="clearcasting",
+                    table.insert(blizzard.procs,{trigger="hit",chance=chance,icdMs=icdMs,action="clearcasting",
                         group="mage_clearcast",phase="channelStart",oncePerTimestamp=true})
                 end
             elseif talent.field=="improvedBlizzard" and blizzard then
@@ -266,9 +297,6 @@ function M.buildLeveling(snapshot)
     if stats.class~="MAGE" then return nil,"unsupported_class" end
     local talents=ns.TalentResolver.inspect(snapshot)
     if not talents.mappingComplete then return nil,"incomplete_talents" end
-    for _,talent in ipairs(talents.unresolved) do
-        if talent.field~="improvedFrostbolt" then return nil,"unsupported_leveling_talent",talent.field end
-    end
     local ranks
     ranks,reason=ns.SpellModel.bindRanks(snapshot,{{id="frostbolt",ranks=frostboltRanks}})
     if not ranks then return nil,reason end
@@ -298,15 +326,43 @@ function M.buildLeveling(snapshot)
     if not direct then return nil,"unsupported_direct_effect" end
     local raw=ns.DirectSpellData[id]
     local miss=ns.MagicOutcome.baseMiss(stats.level,stats.level)
-    return {source="synthetic",durationMs=15000,targetCount=1,
+    local profile={source="synthetic",durationMs=15000,targetCount=1,
         context={scope="partial_leveling_frostbolt",class=stats.class,race=stats.race,level=stats.level,
-            targetLevel=stats.level,distanceYards=20,statsProvenance=stats.provenance},
+            targetLevel=stats.level,distanceYards=20,statsProvenance=stats.provenance,
+            noIncomingDamage=true,startsWithoutCombatAuras=true,ignoresThreat=true,rootImmuneTarget=true,
+            hasObservedSpellHit=stats.hasObservedSpellHit,fixedCastRangeYards=30,
+            singleTargetWithoutRadius=true,stationaryGeometry=true,ignoresChillSlow=true,noInterrupts=true},
         resources={mana={model="mana_five_second",max=mana.maximum,initial=mana.maximum,
             castingPerSecond=stats.castingManaPerSecond,idlePerSecond=stats.idleManaPerSecond}},
-        actions={{id="frostbolt",spellId=id,kind="damage",castMs=spell.castTimeMs,gcdMs=raw[11],cooldownMs=raw[12],
+        actions={{id="frostbolt",spellId=id,kind="damage",modifierProvenance=stats.provenance,
+            schoolMask=raw[1],castMs=spell.castTimeMs,gcdMs=raw[11],cooldownMs=raw[12],
             min=direct.mean,max=direct.mean,directVariance=raw[9],travelMs=math.floor(20000/28),
             hit=math.max(0,math.min(1,1-miss+stats.spellHitPct/100)),crit=frost.critPct/100,critMultiplier=1.5,
             costTiming="completion",costs={mana=cost.cost},gains={}}},apl={{action="frostbolt"}}}
+    local ranksByTalent={}
+    for _,talent in ipairs(talents.unresolved) do ranksByTalent[talent.field]=talent.rank end
+    if ranksByTalent.wintersChill then
+        local proc,aura=winterBinding(ranksByTalent.wintersChill)
+        profile.actions[1].proc=proc
+        profile.actions[#profile.actions+1]=aura
+    end
+    if ranksByTalent.fingersOfFrost then
+        local proc,aura=fingersBinding(ranksByTalent.fingersOfFrost)
+        attachFingers(profile.actions[1],proc,ranksByTalent.frostbite)
+        profile.actions[#profile.actions+1]=aura
+    end
+    for _,talent in ipairs(talents.unresolved) do
+        if talent.field=="arcaneConcentration" then bindClearcasting(profile,talent,{profile.actions[1]}) end
+    end
+    ns.TalentEffects.apply(profile,snapshot,true)
+    local pending,seen={},{}
+    for _,effect in ipairs(profile.talentCoverage.unresolved) do
+        local field=effect.field or tostring(effect.definitionId)
+        if not seen[field] then pending[#pending+1]=field;seen[field]=true end
+    end
+    table.sort(pending)
+    if #pending>0 then return nil,"unsupported_leveling_talent",table.concat(pending,", "),profile.talentCoverage end
+    return profile
 end
 
 function M.formatLeveling(snapshot)
@@ -316,8 +372,9 @@ function M.formatLeveling(snapshot)
     local ok,result=pcall(ns.CombatKernel.simulate,profile,12345)
     if not ok then return heading.."\nUnsupported: simulation error" end
     local casts=result.actions.frostbolt and result.actions.frostbolt.casts or 0
-    return heading..string.format("\n15 s | same-level stationary target | 20 yd\nRank spell %d | %d casts (one trial)\n"
-        .."Direct damage only; slow, resistance, procs and other actions are not modeled. No character DPS.",
+    return heading..string.format("\n15 s | same-level stationary, root-immune target | 20 yd\nRank spell %d | %d casts (one trial)\n"
+        .."No incoming damage, threat, active combat auras or shield casts.\n"
+        .."Only modeled Frostbolt effects; no slow, resistance or other casts. No character DPS.",
         profile.actions[1].spellId,casts)
 end
 

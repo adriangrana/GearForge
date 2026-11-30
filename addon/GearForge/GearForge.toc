@@ -5,6 +5,7 @@
 ## Version: 0.1.20-experimental
 ## SavedVariablesPerCharacter: GearForgeDB, GearForgeSettings
 
+Version.lua
 Compare.lua
 Spells.lua
 Spellbook.lua

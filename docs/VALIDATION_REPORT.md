@@ -1,5 +1,17 @@
 # Validation Report
 
+## Talent Effect Inventory
+
+`python -B scripts/test_lua.py tests/test_talent_inventory.lua tests/test_leveling_policy.lua` inventories 467 definitions across nine classes and 776 source effects. It classifies 401 effects by source semantics; 375 still need a category determined from specific logic. Classification is not execution coverage (23 rows map to the static dispatcher, separately from class/proc bindings). The fixture generates 11,928 synthetic identity, observed-stat and talent-resolver inputs for levels 1-60 and 56 pinned class/race pairs. It is not a legal-build or DPS matrix. The reported level-48 Frost build verifies range, radius and Chill exclusions separately, including negative cases. Bane exercises the shared static and observed dispatch paths outside Mage.
+
+## Leveling Compatibility Matrix
+
+The second live report identified Winter's Chill as the next blocker. `python -B scripts/test_lua.py tests/test_leveling_policy.lua` exercises the reported level-48 rank, 28 partial profiles at levels 4/10/20/30/40/50/60, and four level-one spellbook checks. It verifies successful Winter's Chill triggers, the two Frostbite/Fingers proc phases and probabilities, preserved observed spell hit and a report containing multiple unsupported talents. These are unit fixtures using pinned data, not live trials or legal-build certification. The level-60 oracle does not validate lower levels.
+
+## First Forever Capture Follow-up
+
+User-observed: level-48 Scourge Mage, 17 equipped pieces, 54 bag entries, captured talents, Frostbolt 10179 and Fireball 10149. The stale 0.1.19 title and Ice Barrier rejection were reproduced from the runtime paths. The synthetic regression uses the observed identity and spell IDs, not private captures or the player's complete build. It checks Ice Barrier exclusion, threat exclusion, preserved cast time and mana cost, Ice Shards application, and rejection of unmodeled Fingers of Frost. The metadata test covers both client APIs using the TOC version. These fixes still need a client retest; the modeled damage is not live-validated.
+
 ## Native Leveling Foundation
 
 Focused Lua 5.1 scripts: `test_leveling_policy`, `test_spell_model`, `test_frost_reference`, `test_spellbook`, `test_equipment_model` and `test_preview_tooltip`. These test five level-one class/race fixtures, unavailable and ambiguous ranks, a rank upgrade, the level-four Frostbolt trial and automatic catalog tooltip behavior under mocked APIs. No live-client validation or full rotation certification was performed. The level-60 oracle paths and numerical acceptance criteria are unchanged.

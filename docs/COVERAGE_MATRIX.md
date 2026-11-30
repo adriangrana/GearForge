@@ -20,7 +20,7 @@ Class-independent capture and item-stat UI do not change these statuses. Direct 
 
 ## Components
 
-Leveling components (U): class- and race-independent effective stat inputs; five caster starter priorities with learned rank checks; a bounded Frostbolt experiment from rank 1 onward where inputs are complete; automatic static catalog hover deltas. A synthetic APL integration test verifies ordering, not specialization mechanics. Full profile coverage above is unchanged.
+Leveling components (U): class- and race-independent effective stat inputs; five caster starter priorities with learned rank checks; a bounded Frostbolt experiment from rank 1 onward with shared Frost proc bindings and aggregate talent coverage; automatic static catalog hover deltas. The Frostbolt matrix exercises levels 4/10/20/30/40/50/60 across four races. It does not certify full rotations or lower-level derivation. Full profile coverage above is unchanged.
 
 | Component | Evidence | Boundary |
 | --- | --- | --- |

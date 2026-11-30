@@ -2,11 +2,13 @@
 
 ## Product Gates
 
+- The nine-class effect inventory describes source semantics, not complete implementations. The synthetic identity/talent matrix does not validate class rotations, racial effects or comparative DPS. Only explicit scenario facts prove irrelevance; a classified effect without applicable logic can still block.
+
 - No complete native game profile, Top Gear optimizer, certified class APL, weapon/pet model or effective healing/mitigation model exists. Some sourced talent and item effects now execute in component tests, not complete profiles.
 - The optional diagnostic tooltip chooses a single-spell analytical reference. New settings default to off; explicit existing preferences are preserved. It does not use the new engine modifiers and is not full character DPS. Missing effects, legality and talent interactions prevent trustworthy whole-character recommendations.
 - Full source datasets are not sufficient mechanic implementations. Lower-level base stats and game rules need independent evidence; upstream CharacterLevel=60 cannot certify leveling.
-- The observed-stat path is not a base stat or alternate-gear derivation. The partial leveling Frostbolt trial requires zero observed haste and known client mana, hit and crit inputs; only unspent talents or observed Improved Frostbolt cadence are accepted. It excludes slow, resistance, procs and other actions. The hover comparison is not DPS or a universal legality check; unknown items, scaling, sets and modifiers yield no catalog delta. No live verification of these paths has been performed.
-- No live-client verification during this work. The local game path supplied by the user is not evidence of accessible APIs or a running character.
+- The observed-stat path is not a base stat or alternate-gear derivation. The partial leveling Frostbolt trial requires zero observed haste and known client mana, hit and crit inputs. It uses a fixed root-immune target without threat, shield casts, incoming damage or initial combat auras. Only explicitly bound procs are modeled. Winter's Chill accumulates stacks but this priority does not cast Cone of Cold to consume them. Roots on ordinary mobs, target resistances and full rotations are not modeled. Remaining relevant effects still block the trial and are reported together. The hover comparison is not DPS or a universal legality check; unknown items, scaling, sets and modifiers yield no catalog delta.
+- One user-reported live capture verifies character identity, rank selection and the original diagnostic blocker. The corrected trial, combat outcomes and catalog hover are not yet verified live.
 
 ## Audit Findings To Resolve
 

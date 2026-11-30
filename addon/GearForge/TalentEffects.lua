@@ -5,7 +5,7 @@ local handlers={MAGE={improvedFrostbolt=true,iceShards=true,frostChanneling=true
     improvedFrostNova=true,improvedConeOfCold=true,accelerant=true,incineration=true,
     improvedFireBlast=true,improvedFlamestrike=true,criticalMass=true,arcaneImpact=true,
     arcaneInstability=true,precision=true,arcaneMind=true},
-    WARLOCK={improvedCorruption=true,shadowMastery=true},PRIEST={shadowFocus=true}}
+    WARLOCK={improvedCorruption=true,shadowMastery=true,bane=true},PRIEST={shadowFocus=true}}
 local flat={[7]="crit",[10]="castMs",[11]="cooldownMs",[16]="hit"}
 local percent={[0]="direct",[14]="cost",[15]="critBonus",[22]="periodic"}
 local function intersects(left,right)
@@ -30,15 +30,138 @@ local function operation(effect)
     if effect.aura=="A_MOD_CRIT_PCT" then return "globalCrit" end
     if effect.aura=="A_MOD_SPELL_HIT_CHANCE" then return "globalHit" end
 end
-function M.apply(profile,snapshot)
+    local categories={direct="direct_damage",periodic="periodic_damage",crit="critical_chance",globalCrit="critical_chance",
+        critBonus="critical_multiplier",hit="hit_chance",globalHit="hit_chance",castMs="cast_or_channel_time",
+        cooldownMs="ability_interaction",cost="resources_and_costs"}
+    local auraCategories={A_MOD_INCREASE_SPEED="movement",A_MOD_DECREASE_SPEED="control",A_MOD_ROOT="control",
+        A_MOD_STUN="control",A_MOD_FEAR="control",A_MOD_CONFUSE="control",A_MOD_SILENCE="control",
+        A_SCHOOL_ABSORB="survival",A_SCHOOL_IMMUNITY="survival",A_MOD_DAMAGE_PERCENT_TAKEN="survival",
+        A_MOD_MANA_REGEN_INTERRUPT="resources_and_costs",A_PERIODIC_ENERGIZE="resources_and_costs",
+        A_PROC_TRIGGER_SPELL="conditional_proc",A_PROC_TRIGGER_DAMAGE="conditional_proc",
+        A_PERIODIC_DAMAGE="periodic_damage",A_MOD_DAMAGE_PERCENT_DONE="direct_and_periodic_damage",
+        A_MOD_SPELL_HASTE="cast_or_channel_time",A_MOD_THREAT="threat"}
+
+    function M.classify(effect)
+        local kind=operation(effect)
+        if kind then return categories[kind],kind end
+        if effect.id==688063 or effect.id==688064 then return "control" end
+        if effect.type=="E_APPLY_AURA" then
+            if effect.aura=="A_ADD_PCT_MODIFIER" or effect.aura=="A_ADD_FLAT_MODIFIER" then
+                if effect.misc==5 or effect.misc==6 then return "range_or_radius" end
+                if effect.misc==2 then return "threat" end
+                if effect.misc==9 then return "cast_pushback" end
+                if effect.misc==1 or effect.misc==3 or effect.misc==4 or effect.misc==8 or effect.misc==12
+                    or effect.misc==17 then return "ability_interaction" end
+            end
+            return auraCategories[effect.aura] or "specific_logic"
+        end
+        if effect.type=="E_SCHOOL_DAMAGE" then return "direct_damage" end
+        if effect.type=="E_ENERGIZE" or effect.type=="E_POWER_DRAIN" then return "resources_and_costs" end
+        if effect.type=="E_LEAP" or effect.type=="E_CHARGE" or effect.type=="E_KNOCK_BACK" then return "movement" end
+        if effect.type=="E_TRIGGER_SPELL" or effect.type=="E_LEARN_SPELL" then return "ability_interaction" end
+        return "specific_logic"
+    end
+
+    function M.inventory()
+        local rows={}
+        for class,data in pairs(ns.TalentData.classes) do
+            for id,definition in pairs(data.definitions) do
+                local effects={}
+                for _,source in ipairs(ns.SpellMechanicData.talents[definition.spellId] or {}) do
+                    local category,kind=M.classify(source)
+                    effects[#effects+1]={id=source.id,category=category,operation=kind,
+                        dispatch=(kind and handlers[class] and handlers[class][definition.field]) and "static_handler" or "specific_logic"}
+                end
+                rows[#rows+1]={class=class,definitionId=id,field=definition.field,spellId=definition.spellId,
+                    effects=effects,sourceStatus=#effects>0 and "present" or "missing"}
+            end
+        end
+        table.sort(rows,function(left,right)
+            if left.class==right.class then return left.definitionId<right.definitionId end
+            return left.class<right.class
+        end)
+        return rows
+    end
+
+    local function effectExclusion(effect,category,profile,rank)
+        local context=profile.context
+        if not context then return end
+        if category=="threat" and context.ignoresThreat then return "no_threat_model" end
+        if category=="cast_pushback" and context.noIncomingDamage and context.noInterrupts then return "no_cast_pushback" end
+        if category=="range_or_radius" and effect.misc==5 and context.fixedCastRangeYards
+            and context.distanceYards and context.distanceYards<=context.fixedCastRangeYards and context.stationaryGeometry
+            and effect.values[rank] and effect.values[rank]>=0 then return "already_in_fixed_cast_range" end
+        if category=="range_or_radius" and effect.misc==6 and context.singleTargetWithoutRadius
+            and profile.targetCount==1 then
+            for _,action in ipairs(profile.actions) do
+                if action.areaDamage or action.movement then return end
+            end
+            return "no_radius_dependent_action"
+        end
+        if context.ignoresChillSlow and (effect.id==688063 or effect.id==688064) then
+            return "chill_slow_not_used_by_encounter"
+        end
+    end
+    local function noMatchingSpell(effect,profile)
+        local flags=effect.flags
+        if not flags or flags.family==0 or not (flags.mask[1]>0 or flags.mask[2]>0 or flags.mask[3]>0 or flags.mask[4]>0) then
+            return false
+        end
+        for _,action in ipairs(profile.actions) do
+            if not (action.kind=="utility" and action.triggeredOnly and not action.spellId) then
+                if not ns.SpellMechanicData.spells[action.spellId] or matches(effect,action.spellId) then return false end
+                local periodic=action.periodic or action.channel
+                if periodic and (not ns.SpellMechanicData.spells[periodic.spellId] or matches(effect,periodic.spellId)) then return false end
+            end
+        end
+        return true
+    end
+    local function levelingExclusion(profile,talent)
+    local context=profile.context
+    if not context or context.scope~="partial_leveling_frostbolt" or not context.noIncomingDamage
+        or not context.startsWithoutCombatAuras then return end
+    for _,action in ipairs(profile.actions) do
+        if action.id~="frostbolt" and not action.triggeredOnly then return end
+    end
+    if talent.field=="iceBarrier" then return "barrier_not_cast_and_no_incoming_damage" end
+    if talent.field=="ignite" then
+        for _,action in ipairs(profile.actions) do
+            if action.kind~="utility" and (not action.schoolMask or intersects(action.schoolMask,4)) then return end
+        end
+        return "no_fire_damage"
+    end
+    if context.rootImmuneTarget and (talent.field=="frostbite" or talent.field=="shatter") then
+        for _,action in ipairs(profile.actions) do
+            if action.id=="fingersOfFrost" then return end
+        end
+        return "no_freeze_or_fingers_of_frost"
+    end
+    if ({iceBlock=true,coldSnap=true,iceLance=true,improvedBlizzard=true,wandSpecialization=true,
+        arcaneResilience=true,magicAbsorption=true})[talent.field] then return "outside_fixed_frostbolt_encounter" end
+end
+local function boundProc(actions,actionId,auraSpellId,phase)
+    local bolt,aura
+    for _,action in ipairs(actions) do
+        if action.id=="frostbolt" then bolt=action end
+        if action.id==actionId then aura=action.triggeredOnly and action.aura end
+    end
+    if not bolt or not aura or aura.spellId~=auraSpellId then return false end
+    for _,proc in ipairs(bolt.procs or {bolt.proc}) do
+        if proc.action==actionId and (not phase or proc.phase==phase) and (aura.target or bolt.freeManaAura==aura.id
+            or (bolt.spendAuraAfterCast and bolt.spendAuraAfterCast.id==aura.id)) then return true end
+    end
+    return false
+end
+function M.apply(profile,snapshot,observed)
     local mapping=ns.TalentResolver.inspect(snapshot)
     assert(mapping.mappingComplete,"cannot apply incomplete talent capture")
-    local coverage={revision=ns.SpellMechanicData.revision,applied={},unresolved={},excluded={},combatComplete=false,
+    local coverage={revision=ns.SpellMechanicData.revision,applied={},observed={},unresolved={},excluded={},combatComplete=false,
         specialization=mapping.specialization}
     local classHandlers=handlers[snapshot.character.class] or {}
     for _,action in ipairs(profile.actions) do
         if action.kind~="utility" then
-        assert(action.modifierProvenance=="base_without_talents","talent application requires unmodified inputs")
+            local provenance=observed and "client_effective_observation" or "base_without_talents"
+            assert(action.modifierProvenance==provenance,"talent input provenance mismatch")
         assert(ns.SpellMechanicData.spells[action.spellId],"unknown action spell metadata")
         if action.periodic or action.channel then
             assert(not action.channel or (profile.clusteredBossTargets and action.tickOnly),
@@ -48,9 +171,24 @@ function M.apply(profile,snapshot)
         end
     end
     for _,talent in ipairs(mapping.unresolved) do
-        local effects=classHandlers[talent.field] and ns.SpellMechanicData.talents[talent.spellId]
-        if talent.field=="wintersChill" and snapshot.character.class=="MAGE" and profile.context
-            and (profile.context.scope=="frostbolt_cone_reference" or profile.context.scope=="frostbolt_cone_fingers_reference") then
+        local context=not observed and profile.context
+        local effects=ns.SpellMechanicData.talents[talent.spellId]
+        local exclusion=observed and levelingExclusion(profile,talent)
+        if exclusion then
+            coverage.excluded[#coverage.excluded+1]={definitionId=talent.definitionId,rank=talent.rank,reason=exclusion}
+        elseif observed and talent.field=="wintersChill" and boundProc(profile.actions,"wintersChill",12579) then
+            coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="wintersChillReference"}
+        elseif observed and talent.field=="fingersOfFrost" and boundProc(profile.actions,"fingersOfFrost",400669) then
+            coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="fingersReference"}
+        elseif observed and talent.field=="frostbite" and profile.context and profile.context.rootImmuneTarget
+            and boundProc(profile.actions,"fingersOfFrost",400669,"castResult") then
+            coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="frostbiteFingersGrant"}
+        elseif observed and talent.field=="arcaneConcentration" and boundProc(profile.actions,"clearcasting",12536) then
+            coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="clearcastingReference"}
+        elseif observed and talent.field=="arcaneMeditation" and profile.resources.mana.model=="mana_five_second" then
+            coverage.observed[#coverage.observed+1]={definitionId=talent.definitionId,rank=talent.rank,operation="castingManaRegen"}
+        elseif talent.field=="wintersChill" and snapshot.character.class=="MAGE" and context
+            and (context.scope=="frostbolt_cone_reference" or context.scope=="frostbolt_cone_fingers_reference") then
             local bolt,cone,chill=profile.actions[1],profile.actions[2],profile.actions[3]
             local proc=bolt.proc or (bolt.procs and bolt.procs[1])
             assert(bolt.id=="frostbolt" and proc and proc.action=="wintersChill"
@@ -58,7 +196,7 @@ function M.apply(profile,snapshot)
                 and chill and chill.id=="wintersChill" and chill.aura and chill.aura.spellId==12579,
                 "incomplete Winter's Chill reference binding")
             coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="wintersChillReference"}
-        elseif talent.field=="fingersOfFrost" and snapshot.character.class=="MAGE" and profile.context
+        elseif talent.field=="fingersOfFrost" and snapshot.character.class=="MAGE" and context
             and profile.context.scope=="frostbolt_cone_fingers_reference" then
             local bolt,cone,fingers=profile.actions[1],profile.actions[2],profile.actions[4]
             assert(bolt.procs and bolt.procs[2] and bolt.procs[2].action=="fingersOfFrost"
@@ -66,8 +204,9 @@ function M.apply(profile,snapshot)
                 and bolt.spendAuraAfterCast.id==fingers.aura.id and cone.spendAuraAfterCast.id==fingers.aura.id,
                 "incomplete Fingers of Frost reference binding")
             coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="fingersReference"}
-        elseif talent.field=="shatter" and snapshot.character.class=="MAGE" and profile.context
-            and profile.context.scope=="frostbolt_cone_fingers_reference" then
+        elseif talent.field=="shatter" and snapshot.character.class=="MAGE" and
+            ((context and context.scope=="frostbolt_cone_fingers_reference") or
+            (observed and boundProc(profile.actions,"fingersOfFrost",400669))) then
             local bonus=ns.SpellMechanicData.talents[talent.spellId][1].values[talent.rank]/100
             for _,action in ipairs(profile.actions) do
                 if action.spendAuraAfterCast and action.spendAuraAfterCast.id=="fingersOfFrost" then
@@ -84,7 +223,7 @@ function M.apply(profile,snapshot)
             and profile.context.scope=="frostbolt_cone_fingers_reference" and profile.actions[6]
             and profile.actions[6].spellId==12472 and profile.actions[6].resetCooldowns then
             coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="coldSnapReference"}
-        elseif talent.field=="iceBarrier" and profile.context and profile.context.scope=="frostbolt_cone_fingers_reference" then
+        elseif talent.field=="iceBarrier" and context and context.scope=="frostbolt_cone_fingers_reference" then
             local bound
             for _,action in ipairs(profile.actions) do
                 if action.id=="iceBarrier" and action.spellId==13033 and action.aura and action.aura.spellId==1326891 then bound=true end
@@ -92,15 +231,16 @@ function M.apply(profile,snapshot)
             local destination=bound and coverage.applied or coverage.unresolved
             destination[#destination+1]={definitionId=talent.definitionId,rank=talent.rank,
                 operation=bound and "iceBarrierReference" or nil,reason=not bound and "handler_missing" or nil}
-        elseif talent.field=="arcaneMeditation" and profile.context and profile.context.noIncomingDamage then
+        elseif talent.field=="arcaneMeditation" and context and context.noIncomingDamage then
             local effect=ns.SpellMechanicData.talents[talent.spellId][1]
             assert(effect.aura=="A_MOD_MANA_REGEN_INTERRUPT","unexpected Meditation effect")
             profile.resources.mana.castingPerSecond=profile.resources.mana.idlePerSecond*effect.values[talent.rank]/100
             coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="spiritRegenWhileCasting"}
-        elseif talent.field=="arcaneConcentration" and profile.context and profile.context.noIncomingDamage
+        elseif talent.field=="arcaneConcentration" and context and context.noIncomingDamage
             and profile.actions[1].freeManaAura=="clearcasting" then
             coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="clearcastingReference"}
-        elseif talent.field=="arcaneSubtlety" and profile.context and profile.context.noIncomingDamage then
+        elseif talent.field=="arcaneSubtlety" and ((context and context.noIncomingDamage) or
+            (observed and profile.context and profile.context.ignoresThreat)) then
             local effect=ns.SpellMechanicData.talents[talent.spellId][2]
             assert(effect.aura=="A_MOD_TARGET_RESISTANCE" and effect.misc==126,"unexpected Arcane Subtlety effect")
             local piercing=-effect.values[talent.rank]
@@ -109,17 +249,31 @@ function M.apply(profile,snapshot)
                 if action.schoolMask==16 and action.kind=="damage" and share>=.01 then action.pierceShare=share end
             end
             coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="zeroResistSpellPiercing"}
-        elseif profile.context and profile.context.noIncomingDamage and ({wandSpecialization=true,arcaneResilience=true,
+        elseif not observed and profile.context and profile.context.noIncomingDamage and ({wandSpecialization=true,arcaneResilience=true,
             magicAbsorption=true,arcaneGeometry=true,iceBlock=true,improvedBlizzard=true,
             arcticReach=true})[talent.field] then
             coverage.excluded[#coverage.excluded+1]={definitionId=talent.definitionId,rank=talent.rank,reason="outside_fixed_frost_encounter"}
-        elseif not effects then coverage.unresolved[#coverage.unresolved+1]={definitionId=talent.definitionId,reason="handler_missing"}
+        elseif not effects then coverage.unresolved[#coverage.unresolved+1]={definitionId=talent.definitionId,field=talent.field,reason="handler_missing"}
         else
             for _,effect in ipairs(effects) do
-                local kind=operation(effect)
+                local category,classified=M.classify(effect)
+                local kind=classHandlers[talent.field] and classified
+                local excluded=observed and effectExclusion(effect,category,profile,talent.rank)
                 local value=effect.values[talent.rank]
-                if not kind or value==nil then
-                    coverage.unresolved[#coverage.unresolved+1]={definitionId=talent.definitionId,effectId=effect.id,reason="effect_unimplemented"}
+                local scoped=observed and kind and effect.flags.family>0 and (effect.flags.mask[1]>0 or effect.flags.mask[2]>0
+                    or effect.flags.mask[3]>0 or effect.flags.mask[4]>0) and kind~="globalCrit" and kind~="globalHit"
+                if observed and not excluded and classified and classified~="globalCrit" and classified~="globalHit"
+                    and noMatchingSpell(effect,profile) then excluded="no_matching_action" end
+                if excluded then
+                    coverage.excluded[#coverage.excluded+1]={definitionId=talent.definitionId,effectId=effect.id,category=category,reason=excluded}
+                elseif observed and kind=="globalHit" and value~=nil and profile.context and profile.context.hasObservedSpellHit then
+                    coverage.observed[#coverage.observed+1]={definitionId=talent.definitionId,effectId=effect.id,operation=kind}
+                elseif not kind or value==nil or (observed and not scoped) then
+                    coverage.unresolved[#coverage.unresolved+1]={definitionId=talent.definitionId,field=talent.field,effectId=effect.id,category=category,reason="effect_unimplemented"}
+                elseif observed and (kind=="castMs" or kind=="cost") then
+                    coverage.observed[#coverage.observed+1]={definitionId=talent.definitionId,effectId=effect.id,operation=kind}
+                elseif observed and kind~="direct" and kind~="critBonus" then
+                    coverage.unresolved[#coverage.unresolved+1]={definitionId=talent.definitionId,field=talent.field,effectId=effect.id,reason="effect_not_resolved_from_observation"}
                 else
                     coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,effectId=effect.id,rank=talent.rank,operation=kind,value=value}
                     for _,action in ipairs(profile.actions) do

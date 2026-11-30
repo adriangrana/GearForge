@@ -2,6 +2,12 @@
 
 ## Native Leveling Foundation (0.1.20-experimental)
 
+The talent inventory now classifies all available source rows or marks them for specific logic, independently of implementation. The fixed Frostbolt trial explains Arctic Reach and Permafrost relevance using geometry and Chill semantics rather than treating learned talents as universally required. Unsupported relevant rows still block. Automatic item hover remains a static catalog comparison; no new performance claims were enabled.
+
+Second Forever report: Winter's Chill was rejected by the captured Frostbolt profile. It now shares Winter's Chill, Fingers of Frost and Clearcasting action bindings with the Frost reference, resolves Shatter and the root-immune Frostbite interaction, and reports all unresolved talent names together. The level matrix exercises ranks and talent combinations with the same kernel at levels 4, 10, 20, 30, 40, 50 and 60 across four races. Level 1 checks spell priority and the absence of an unlearned Frostbolt, not a Frostbolt trial.
+
+First reported Forever run: a level-48 Scourge Mage correctly resolved Frostbolt 10179 and Fireball 10149, but showed a stale window title and rejected Ice Barrier. Runtime titles and export metadata now use the TOC version. The shared talent resolver distinguishes effects outside the partial encounter, observed values, applied modifiers and unresolved effects.
+
 Normal item hover compares pinned catalog attributes for supported single slots without enabling the spell benchmark. `/gearforge leveling` shows starter priorities for five caster classes and a bounded Frostbolt trial for Mage when observed stats and learned rank are usable. The trial is partial; it has no race allowlist and uses no level-60 starting stats. `/gearforge lab` opens the separate level-60 validation control.
 
 ## Audit Baseline (2026-11-30)

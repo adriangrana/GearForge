@@ -1,5 +1,5 @@
 local ns={}
-for _,file in ipairs({"DirectSpellData","SpellModel","MagicOutcome","TalentData","TalentResolver","CharacterStats",
+for _,file in ipairs({"DirectSpellData","SpellModel","MagicOutcome","TalentData","TalentResolver","SpellMechanicData","TalentEffects","CharacterStats",
     "LevelingPolicy","FrostReference","EventQueue","ResourceModel","APL","CombatKernel"}) do
     assert(loadfile("addon/GearForge/"..file..".lua"))("GearForge",ns)
 end
@@ -63,4 +63,114 @@ assert(ns.FrostReference.formatLeveling(frost):find("No character DPS",1,true))
 frost.spellbook.stats.hastePct=10
 local unsupported,why=ns.FrostReference.buildLeveling(frost)
 assert(not unsupported and why=="unsupported_leveling_stats")
+frost.character={class="MAGE",race="Scourge",level=48}
+frost.talentStatus="ok"
+frost.talents={{definitionId=135292,rank=1}}
+frost.spellbook.stats.hastePct=0
+bolt.id=10179
+bolt.castTimeMs=3000
+frost.spellbook.entries[2]={id=10149,passive=false}
+local liveRanks=assert(ns.LevelingPolicy.resolve(frost)).ranks
+assert(liveRanks[1].spellId==10179 and liveRanks[2].spellId==10149)
+local scoped=assert(ns.FrostReference.buildLeveling(frost))
+assert(scoped.talentCoverage.excluded[1].definitionId==135292)
+assert(scoped.talentCoverage.effectsComplete and not scoped.talentCoverage.combatComplete)
+assert(#scoped.actions==1 and ns.CombatKernel.simulate(scoped,1).actions.frostbolt.casts>0)
+frost.talents[2]={definitionId=135309,rank=5}
+frost.talents[3]={definitionId=135307,rank=5}
+frost.talents[4]={definitionId=135326,rank=1}
+frost.talents[5]={definitionId=135302,rank=3}
+bolt.castTimeMs=2500
+bolt.costs["1"].cost=170
+local modified=assert(ns.FrostReference.buildLeveling(frost))
+assert(modified.actions[1].castMs==2500 and modified.actions[1].costs.mana==170)
+assert(modified.actions[1].critMultiplier==2 and #modified.talentCoverage.applied==1)
+local given,excluded={},{}
+for _,row in ipairs(modified.talentCoverage.observed) do given[row.operation]=true end
+for _,row in ipairs(modified.talentCoverage.excluded) do excluded[row.reason]=true end
+assert(given.castMs and given.cost and excluded.no_matching_action and excluded.no_threat_model)
+frost.talents[2]={definitionId=135294,rank=1}
+local fingers=assert(ns.FrostReference.buildLeveling(frost))
+assert(fingers.actions[1].proc.action=="fingersOfFrost" and fingers.actions[2].triggeredOnly)
+frost.talents[#frost.talents+1]={definitionId=135293,rank=5}
+local chill=assert(ns.FrostReference.buildLeveling(frost))
+assert(chill.actions[1].procs[1].action=="wintersChill")
+local chillResult=ns.CombatKernel.simulate(chill,1)
+assert(chillResult.actions.wintersChill.casts>0)
+frost.talents[#frost.talents+1]={definitionId=135304,rank=1}
+local withFreeze=assert(ns.FrostReference.buildLeveling(frost))
+local rolls=withFreeze.actions[1].procs
+assert(math.abs(rolls[2].chance-(.15-.05)/.95)<1e-8 and rolls[3].chance==.05 and rolls[3].phase=="castResult")
+frost.talents[#frost.talents]={definitionId=135329,rank=1}
+frost.talents[#frost.talents+1]={definitionId=135324,rank=1}
+frost.talents[#frost.talents+1]={definitionId=135308,rank=1}
+local blocked,reason,detail,coverage=ns.FrostReference.buildLeveling(frost)
+assert(not blocked and reason=="unsupported_leveling_talent" and detail=="arcaneInstability, precision")
+assert(#coverage.unresolved==2 and ns.FrostReference.formatLeveling(frost):find(detail,1,true))
+local fireOnly
+for _,item in ipairs(coverage.excluded) do if item.reason=="no_fire_damage" then fireOnly=true end end
+assert(fireOnly)
+frost.talents[#frost.talents-2]=frost.talents[#frost.talents]
+frost.talents[#frost.talents]=nil
+frost.talents[#frost.talents]=nil
+frost.spellbook.stats.spellHitModifier=2
+frost.spellbook.stats.spellHitRatingPct=1
+frost.spellbook.stats.spellHitPct=3
+local measured=assert(ns.FrostReference.buildLeveling(frost))
+assert(math.abs(measured.actions[1].hit-.99)<1e-8)
+frost.talents[#frost.talents+1]={definitionId=135300,rank=2}
+frost.talents[#frost.talents+1]={definitionId=135306,rank=3}
+local geometry=assert(ns.FrostReference.buildLeveling(frost))
+local exclusions={}
+for _,row in ipairs(geometry.talentCoverage.excluded) do exclusions[row.reason]=(exclusions[row.reason] or 0)+1 end
+assert(exclusions.already_in_fixed_cast_range==1 and exclusions.no_radius_dependent_action==1)
+assert(exclusions.chill_slow_not_used_by_encounter==2)
+assert(ns.CombatKernel.simulate(geometry,42).dps==ns.CombatKernel.simulate(measured,42).dps)
+geometry.context.distanceYards=35
+geometry.context.ignoresChillSlow=false
+geometry.actions[1].modifierProvenance="client_effective_observation"
+ns.TalentEffects.apply(geometry,frost,true)
+local relevant={}
+for _,effect in ipairs(geometry.talentCoverage.unresolved) do relevant[effect.field]=true end
+assert(relevant.arcticReach and relevant.permafrost)
+
+local matrix={
+    {4,116,{}}, {10,205,{{135309,1}}}, {20,7322,{{135309,5},{135307,5}}},
+    {30,8406,{{135340,5},{135333,1},{135342,2},{135304,1}}}, {40,8408,{{135294,1},{135298,1}}},
+    {50,10180,{{135293,3},{135294,2},{135292,1},{135296,1}}},
+    {60,10181,{{135293,5},{135294,2},{135298,3},{135340,5},{135292,1}}},
+}
+for _,race in ipairs({"Scourge","Gnome","Skyborne","Human"}) do
+    local starter=capture("MAGE",race,1,133)
+    starter.talents={}
+    assert(ns.LevelingPolicy.resolve(starter).ranks[1].spellId==133)
+    local profile,unavailable=ns.FrostReference.buildLeveling(starter)
+    assert(not profile and unavailable=="rank_not_learned")
+    for _,fixture in ipairs(matrix) do
+        local level,id,talents=fixture[1],fixture[2],fixture[3]
+        local snapshot=capture("MAGE",race,level,id)
+        snapshot.talentStatus="ok"
+        snapshot.talents={}
+        for _,entry in ipairs(talents) do
+            snapshot.talents[#snapshot.talents+1]={definitionId=entry[1],rank=entry[2]}
+        end
+        snapshot.spellbook.schools={["5"]={power=level,critPct=4}}
+        snapshot.spellbook.resources={["0"]={maximum=3000}}
+        snapshot.spellbook.stats={spellHitPct=0,hastePct=0}
+        snapshot.spellbook.manaRegen={outOfCastingPerSecond=10,whileCastingPerSecond=2}
+        local spell=snapshot.spellbook.entries[1]
+        spell.castTimeMs=ns.DirectSpellData[id][10]
+        spell.costStatus="captured"
+        spell.costs={mana={type=0,cost=ns.SpellMechanicData.spells[id].powers[1].cost}}
+        local ready=assert(ns.FrostReference.buildLeveling(snapshot))
+        assert(ready.context.level==level and ready.context.race==race and ready.actions[1].spellId==id)
+        assert(ready.talentCoverage.effectsComplete and not ready.talentCoverage.combatComplete)
+        assert(ns.CombatKernel.simulate(ready,42).actions.frostbolt.casts>0)
+        if level==30 then
+            assert(ready.actions[1].freeManaAura=="clearcasting" and ready.resources.mana.castingPerSecond==2)
+        elseif level==40 then
+            assert(ready.actions[1].selfAuraDamage.critBonus==.17)
+        end
+    end
+end
 print("leveling policy tests passed")

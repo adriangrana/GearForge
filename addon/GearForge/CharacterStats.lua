@@ -51,6 +51,9 @@ function M.observe(snapshot)
     local stats=type(book.stats)=="table" and book.stats or {}
     local regen=type(book.manaRegen)=="table" and book.manaRegen or {}
     observed.spellHitPct=number(stats.spellHitPct)
+    local modifier,rating=number(stats.spellHitModifier),number(stats.spellHitRatingPct)
+    observed.hasObservedSpellHit=modifier~=nil and rating~=nil and observed.spellHitPct~=nil
+        and math.abs(modifier+rating-observed.spellHitPct)<1e-8
     observed.hastePct=number(stats.hastePct)
     observed.attackPower=number(stats.attackPower)
     observed.health=number(stats.health)
