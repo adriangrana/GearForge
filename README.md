@@ -61,3 +61,7 @@ The local companion has character overview, gear selection, encounter configurat
 ## Gear search foundation
 
 The generic candidate generator supports ordinary combat slots and bounded structural enumeration for every class. Top Gear shows a raw upper bound for all bag candidates, not a verified legal combination count. It does not yet certify dual-wield, special two-hand talents, unique restrictions or class proficiency. Run `python -m unittest discover -s tests -v` to exercise the regression fixtures.
+
+## Pinned combat engine bridge (experimental)
+
+See [engine integration](docs/ENGINE_INTEGRATION.md). This is a guarded bridge for fully formed level-60 upstream requests, not an automated simulator for addon snapshots. All levels remain a product requirement.

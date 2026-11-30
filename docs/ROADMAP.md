@@ -31,3 +31,6 @@ The Mage is a validation fixture, not a product constraint. Generic spellbook ca
 
 
 v0.1.4 live client: general spellbook capture reports 124 entries on the tested Mage (including multiple ranks and passive spells). Other classes, pet abilities and flyouts remain unverified. Structural candidate enumeration now covers combat slots without a class-specific filter and bounds work; it rejects reusing a physical bag instance and ordinary two-hand/offhand conflicts. Full equip legality and simulation remain blocked. No personal snapshot committed.
+
+
+User-reported test run after candidate enumeration: 10 tests passed (0.054 s). New engine bridge pins WoWSims Forever v1.0.19, supports only explicit level-60 individual APL requests and identical non-equipment comparison context. Real CLI validation, snapshot conversion and level-aware mechanics remain pending.
