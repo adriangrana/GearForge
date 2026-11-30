@@ -217,6 +217,12 @@ local function validate(p)
             local target=ids[action.proc.action]
             assert(target and target.triggeredOnly and not target.autoSwing,"unknown triggered action")
             assert(not action.triggeredOnly or action.autoSwing,"recursive proc chains are unsupported")
+            local phase=action.proc.phase
+            assert(phase==nil or phase=="impact" or phase=="castResult","unsupported proc phase")
+            if phase=="castResult" then
+                assert(action.kind=="damage" and not action.meleeWhite and not action.meleeSpecial and not action.channel
+                    and not action.periodic and not action.triggeredOnly,"cast-result proc requires a direct spell")
+            end
         end
     end
 end
@@ -354,6 +360,15 @@ local function iteration(p,random)
         end
         return roll<threshold+crit and "crit" or "hit"
     end
+    local function triggerProc(action,critical,phase)
+        local proc=action.proc
+        if proc and (proc.phase or "impact")==phase and (proc.trigger=="hit" or critical)
+            and now>=(procReady[action.id] or 0) and random()<proc.chance then
+            procReady[action.id]=now+proc.icdMs
+            local candidate=actionById[proc.action]
+            if candidate.enabled~=false then enqueue(now,2,"completion",{action=candidate,triggered=true}) end
+        end
+    end
     local function deal(action,amount,critical,weapon)
         local row=actions[action.id]
         row.hits=row.hits+1
@@ -367,12 +382,7 @@ local function iteration(p,random)
             if critical then factor=factor*2 end
             resourceModel:gain("rage",factor*weapon.baseSpeedMs/1000*rage.multiplier)
         end
-        local proc=action.proc
-        if proc and (proc.trigger=="hit" or critical) and now>=(procReady[action.id] or 0) and random()<proc.chance then
-            procReady[action.id]=now+proc.icdMs
-            local candidate=actionById[proc.action]
-            if candidate.enabled~=false then enqueue(now,2,"completion",{action=candidate,triggered=true}) end
-        end
+        triggerProc(action,critical,"impact")
     end
     local function resolve(action,effect,isTick)
         local row=actions[action.id] or {casts=0,ticks=0,hits=0,crits=0,total=0}
@@ -399,6 +409,7 @@ local function iteration(p,random)
         else critical=random()<effect.crit end
         if critical then amount=amount*effect.critMultiplier end
         if outcome=="block" then amount=math.max(0,amount-attack.blockValue) end
+        if not isTick then triggerProc(action,critical,"castResult") end
         if not isTick and (action.travelMs or 0)>0 then
             enqueue(now+action.travelMs,2,"impact",{action=action,amount=amount,critical=critical})
         else deal(action,amount,critical,effect.weapon) end

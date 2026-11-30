@@ -285,4 +285,19 @@ assert(beforeImpact.casts==1 and beforeImpact.hits==0 and beforeImpact.total==0,
 inFlight.durationMs=2500
 local impact=K.simulate(inFlight,1).actions.missile
 assert(impact.casts==1 and impact.hits==1 and impact.total==100,"impact at encounter end still counts")
+
+local missileProc=action("missileProc")
+missileProc.castMs=0;missileProc.gcdMs=0;missileProc.triggeredOnly=true
+inFlight.actions[2]=missileProc
+inFlight.durationMs=2499
+missile.proc={trigger="hit",chance=1,icdMs=0,action="missileProc"}
+assert(not K.simulate(inFlight,1).actions.missileProc,"hit proc must wait for impact by default")
+missile.proc.phase="castResult"
+local beforeLanding=K.simulate(inFlight,1).actions
+assert(beforeLanding.missile.hits==0 and beforeLanding.missileProc and beforeLanding.missileProc.casts==1,
+        "cast-result proc must see a landed roll before impact")
+inFlight.durationMs=2500
+assert(K.simulate(inFlight,1).actions.missileProc.casts==1,"impact must not repeat a cast-result proc")
+missile.hit=0
+assert(not K.simulate(inFlight,1).actions.missileProc,"a missed roll must not trigger a landed cast-result proc")
 print("combat kernel tests passed")
