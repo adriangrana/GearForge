@@ -13,6 +13,7 @@ local function validate(p)
     assert(type(p)=="table" and p.source=="synthetic","only synthetic profiles are enabled")
     number(p.durationMs,1,600000,"durationMs",true)
     if p.reactionMs~=nil then number(p.reactionMs,0,5000,"reaction time",true) end
+    assert(p.pickAtHardcastEnd==nil or p.pickAtHardcastEnd==true,"invalid hardcast pick mode")
     if p.targetCount~=nil then number(p.targetCount,1,40,"target count",true) end
     assert(type(p.resources)=="table" and type(p.actions)=="table" and #p.actions>=1 and #p.actions<=100,"invalid resources/actions")
     local ids={}
@@ -69,6 +70,20 @@ local function validate(p)
             number(a.consumeAura.stacks,1,100,"consumed stacks",true)
             assert(a.consumeAura.timing=="start" or a.consumeAura.timing=="completion","missing aura consumption timing")
             assert(not a.triggeredOnly,"triggered aura consumers are unsupported")
+        end
+        if a.spendAuraAfterCast then
+            local spend=a.spendAuraAfterCast
+            assert(a.kind=="damage" and not a.channel and not a.periodic and not a.triggeredOnly
+                and not a.autoSwing and not a.meleeWhite and not a.meleeSpecial and not a.consumeAura
+                and type(spend.id)=="string","invalid delayed aura consumer")
+            number(spend.delayMs,1,1000,"aura spend delay",true)
+        end
+        if a.selfAuraDamage then
+            local mod=a.selfAuraDamage
+            assert(a.kind=="damage" and not a.channel and not a.periodic and not a.meleeWhite and not a.meleeSpecial
+                and type(mod.id)=="string","invalid aura damage modifier")
+            number(mod.multiplier,1,100,"aura damage multiplier")
+            number(mod.critBonus or 0,0,1,"aura crit bonus")
         end
         if a.sharedCooldown then
             assert(type(a.sharedCooldown.id)=="string" and a.sharedCooldown.id~="","invalid shared cooldown")
@@ -255,12 +270,42 @@ local function validate(p)
             end
             assert(found,"unknown or insufficient aura charge source")
         end
+        if action.resetCooldowns then
+            local resets=action.resetCooldowns
+            assert(action.kind=="utility" and not action.triggeredOnly and type(resets)=="table"
+                and #resets>=1 and #resets<=20,"invalid cooldown reset")
+            for index,id in pairs(resets) do
+                local target=ids[id]
+                assert(type(index)=="number" and index%1==0 and index>=1 and index<=#resets
+                    and target and target~=action and target.cooldownMs>0 and not target.charges and not target.sharedCooldown,
+                    "invalid reset target")
+            end
+            for index=1,#resets do assert(resets[index],"sparse cooldown resets") end
+        end
+        for _,field in ipairs({"spendAuraAfterCast","selfAuraDamage"}) do
+            local effect=action[field]
+            if effect then
+            local found=false
+            for _,source in ipairs(p.actions) do
+                    if source.aura and not source.aura.target and source.aura.id==effect.id then found=true end
+            end
+                assert(found,"unknown self aura source")
+            end
+        end
         for index=1,action.procs and #action.procs or (action.proc and 1 or 0) do
             local proc=action.procs and action.procs[index] or action.proc
             local target=ids[proc.action]
             assert(target and target.triggeredOnly and not target.autoSwing,"unknown triggered action")
             assert(not action.triggeredOnly or action.autoSwing,"recursive proc chains are unsupported")
             local phase=proc.phase
+            if proc.requiresSelfAura then
+                assert(phase=="castResult","aura-gated proc requires cast result")
+                local found=false
+                for _,source in ipairs(p.actions) do
+                    if source.aura and not source.aura.target and source.aura.id==proc.requiresSelfAura then found=true end
+                end
+                assert(found,"unknown proc aura")
+            end
             assert(phase==nil or phase=="impact" or phase=="castResult","unsupported proc phase")
             if phase=="castResult" then
                 assert(action.kind=="damage" and not action.meleeWhite and not action.meleeSpecial and not action.channel
@@ -369,16 +414,18 @@ local function iteration(p,random)
         if history and now-history.changedAt<p.reactionMs then previous=history.previous end
         auraHistory[id]={previous=previous,current=new,changedAt=now}
     end
-    local function consumeAura(action,timing)
-        local effect=action.consumeAura
-        if not effect or effect.timing~=timing then return end
-        local aura=auras[effect.id]
+    local function removeAuraStacks(id,count)
+        local aura=auras[id]
         if aura and aura.expires>now then
             local previous=aura.stacks
-            aura.stacks=math.max(0,previous-effect.stacks)
-            trackAuraStacks(effect.id,previous,aura.stacks)
-            if aura.stacks==0 then auras[effect.id]=nil end
+            aura.stacks=math.max(0,previous-count)
+            trackAuraStacks(id,previous,aura.stacks)
+            if aura.stacks==0 then auras[id]=nil end
         end
+    end
+    local function consumeAura(action,timing)
+        local effect=action.consumeAura
+        if effect and effect.timing==timing then removeAuraStacks(effect.id,effect.stacks) end
     end
     local function pay(action)
         for key,cost in pairs(action.costs) do
@@ -421,7 +468,9 @@ local function iteration(p,random)
         for index=1,action.procs and #action.procs or (action.proc and 1 or 0) do
             local proc=action.procs and action.procs[index] or action.proc
             local ready=procReady[action.id]
+            local aura=proc.requiresSelfAura and auras[proc.requiresSelfAura]
             if (proc.phase or "impact")==phase and (proc.trigger=="hit" or critical)
+                and (not proc.requiresSelfAura or (aura and aura.expires>now))
                 and now>=(ready and ready[index] or 0) and random()<proc.chance then
                 if not ready then ready={};procReady[action.id]=ready end
                 ready[index]=now+proc.icdMs
@@ -446,7 +495,7 @@ local function iteration(p,random)
         triggerProc(action,critical,"impact")
     end
     local function resolve(action,effect,isTick)
-        local row=actions[action.id] or {casts=0,ticks=0,hits=0,crits=0,total=0}
+        local row=actions[action.id] or {casts=0,ticks=0,hits=0,crits=0,total=0,resolvedHits=0,resolvedCrits=0}
         actions[action.id]=row
         if isTick then row.ticks=row.ticks+1 else row.casts=row.casts+1 end
         if action.kind=="utility" then return true end
@@ -476,10 +525,20 @@ local function iteration(p,random)
             end
             critical=outcome=="crit"
             if outcome=="glance" then amount=amount*(white.glanceMin+random()*(white.glanceMax-white.glanceMin)) end
-        else critical=random()<effect.crit end
+        else
+            local mod=not isTick and action.selfAuraDamage
+            local aura=mod and auras[mod.id]
+            local bonus=0
+            if aura and aura.expires>now then amount=amount*mod.multiplier;bonus=mod.critBonus or 0 end
+            critical=random()<effect.crit+bonus
+        end
         if critical then amount=amount*effect.critMultiplier end
         if outcome=="block" then amount=math.max(0,amount-attack.blockValue) end
-        if not isTick then triggerProc(action,critical,"castResult") end
+        if not isTick then
+            row.resolvedHits=row.resolvedHits+1
+            if critical then row.resolvedCrits=row.resolvedCrits+1 end
+            triggerProc(action,critical,"castResult")
+        end
         if not isTick and (action.travelMs or 0)>0 then
             enqueue(now+action.travelMs,2,"impact",{action=action,amount=amount,critical=critical})
         else deal(action,amount,critical,effect.weapon) end
@@ -528,9 +587,20 @@ local function iteration(p,random)
                 if swings[action.id]~=event.payload then return end
                 scheduleSwing(action,now+action.autoSwing.intervalMs)
             end
+            local queued,queuedEntry
+            if p.pickAtHardcastEnd and not event.payload.triggered and not action.channel and action.castMs>0
+                and now>=0 and now<p.durationMs then
+                state.now=now;state.castingId=action.id
+                local choice,_,entry=ns.APL.choose(policy,state,earliest)
+                queued,queuedEntry=choice,entry
+                state.castingId=nil
+            end
             if not event.payload.triggered then casting=action.channel~=nil end
             if action.costTiming=="completion" then pay(action) end
             local landed=resolve(action,action,false)
+            if landed and action.resetCooldowns then
+                for _,id in ipairs(action.resetCooldowns) do ready[id]=now end
+            end
             if not landed and action.refundOnMiss then
                 for key,ratio in pairs(action.refundOnMiss) do resourceModel:refund(key,action.costs[key]*ratio) end
             end
@@ -539,6 +609,11 @@ local function iteration(p,random)
                 else resourceModel:gain("combo",action.combo.generate) end
             end
             consumeAura(action,"completion")
+            local spend=action.spendAuraAfterCast
+            local usedAura=spend and auras[spend.id]
+            if usedAura and usedAura.expires>now then
+                enqueue(now+spend.delayMs,3,"aura_spend",{id=spend.id,aura=usedAura})
+            end
             if landed and action.aura then
                 local effect=action.aura
                 local previous=auras[effect.id]
@@ -564,7 +639,8 @@ local function iteration(p,random)
                     effect=samplePower(action,action.channel),channel=activeChannel})
                 enqueue(now+action.channel.intervalMs*action.channel.ticks,1,"channel_end",{action=action,channel=activeChannel})
             end
-            decide(now)
+            if queued and earliest(queued)<=now and now+queued.castMs<=p.durationMs then startCast(queued,queuedEntry)
+            else decide(now) end
         elseif event.kind=="impact" then
             deal(action,event.payload.amount,event.payload.critical)
             decide(now)
@@ -604,6 +680,9 @@ local function iteration(p,random)
         elseif event.kind=="channel_end" then
             if activeChannel~=event.payload.channel then return end
             activeChannel=nil;casting=false;resourceModel:endChannel();decide(now)
+        elseif event.kind=="aura_spend" then
+            local id=event.payload.id
+            if auras[id]==event.payload.aura then removeAuraStacks(id,1);decide(now) end
         elseif event.kind=="expire" then
             local id=event.payload.id
             if auras[id]==event.payload.aura then
@@ -679,6 +758,7 @@ function M.newJob(profile,iterations,seed)
     number(seed,1,2147483646,"seed",true)
     local trial,trialSeed=nil,seed
     local job={done=0,total=iterations,status="pending",metrics={dps={mean=0,m2=0},hps={mean=0,m2=0}},actions={}}
+    local actionSquares={}
     function job:stepEvents(count)
         number(count,1,1000,"event batch",true)
         assert(self.status~="cancelled","job cancelled")
@@ -701,9 +781,14 @@ function M.newJob(profile,iterations,seed)
                     m.m2=m.m2+delta*(row[k]-m.mean)
                 end
                 for id,values in pairs(row.actions) do
-                    local a=self.actions[id] or {casts=0,ticks=0,hits=0,crits=0,total=0}
+                    local a=self.actions[id] or {}
+                    local squares=actionSquares[id] or {}
                     self.actions[id]=a
-                    for k,v in pairs(values) do a[k]=a[k]+v end
+                    actionSquares[id]=squares
+                    for k,v in pairs(values) do
+                        a[k]=(a[k] or 0)+v
+                        squares[k]=(squares[k] or 0)+v*v
+                    end
                 end
             end
         end
@@ -725,14 +810,21 @@ function M.newJob(profile,iterations,seed)
     end
     function job:result()
         assert(self.status=="complete","job incomplete")
-        local out={status="synthetic_only",iterations=self.done,seed=seed,metrics={},actions={}}
+        local out={status="synthetic_only",iterations=self.done,seed=seed,metrics={},actions={},actionStandardErrors={}}
         for k,m in pairs(self.metrics) do
             out.metrics[k]={mean=m.mean,stdev=math.sqrt(math.max(0,m.m2/self.done)),
                 standardError=self.done>1 and math.sqrt(math.max(0,m.m2/(self.done-1))/self.done) or nil}
         end
         for id,values in pairs(self.actions) do
             out.actions[id]={}
-            for k,v in pairs(values) do out.actions[id][k]=v/self.done end
+            local errors={}
+            out.actionStandardErrors[id]=errors
+            for k,v in pairs(values) do
+                out.actions[id][k]=v/self.done
+                if self.done>1 then
+                    errors[k]=math.sqrt(math.max(0,(actionSquares[id][k] or 0)-v*v/self.done)/(self.done*(self.done-1)))
+                end
+            end
         end
         return out
     end

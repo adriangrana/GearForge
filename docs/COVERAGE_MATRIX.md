@@ -41,7 +41,7 @@ Class-independent capture and item-stat UI do not change these statuses. Direct 
 | Learned ranks | I, U | Highest active ID from complete book and explicit ordered ladder; no automatic APL ID replacement or profile certification |
 | Frostbolt control | I, U; isolated CLI parity | Exact trained rank, supported static talents, completion cost and projectile travel; three level-60 action comparisons, plus source-backed level-4 fixture |
 | Frost capture bridge | I, U; external executable matrix | Schema-2 Mage, level 60, pinned full APL in CLI, physical neck alternative and catalog mapping; no native gear reconstruction or confirmed live export |
-| Capture-based Frost reference | I, U; scoped comparison only | Physical static neck pair; separate base, gear, talents and own/external Arcane Intellect family; Winter's Chill impact and Cone consumption; reaction-aware aura conditions and independent kernel procs. Full policy, remaining spells, non-reference equipment and client certification absent. |
+| Capture-based Frost reference | I, U; scoped comparison only | Static neck and head items, Human/Gnome Mage 60; Winter's Chill, Fingers of Frost, Shatter, Ice Lance oracle behavior and scoped Cold Snap. Race/talent effects and casting picks have focused tests; full rotation and client certification absent. |
 | Full Frost vertical | N | Static prepull timing tested in Lua; actual reactive APL, Frost procs, comparable native stats and legal equipment, live leveling evidence, and certified tooltip results remain open |
 | Pets / incoming damage / effective healing | N | Required per profile |
 | Full gear optimizer / bag indicators | N | Must wait for certified mechanics and legality |

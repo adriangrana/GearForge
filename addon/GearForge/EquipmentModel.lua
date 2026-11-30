@@ -2,7 +2,8 @@ local _,ns=...
 local M={}
 ns.EquipmentModel=M
 
-local statNames={["2"]="stamina",["3"]="intellect",["4"]="healingPower",["5"]="spellPower",["17"]="hitRating"}
+local statNames={["2"]="stamina",["3"]="intellect",["4"]="healingPower",["5"]="spellPower",["13"]="spirit",
+    ["17"]="hitRating",["27"]="armor"}
 local function integer(value,minimum,maximum)
     return type(value)=="number" and value>=minimum and value<=maximum and value%1==0
 end
@@ -70,8 +71,11 @@ function M.resolvePair(snapshot,bag,slot)
         end
     end
     if not selected then return nil,"missing_bag_item" end
-    local replacement,reason=resolve(selected,2,snapshot.character.level)
+    local catalog=ns.SpellMechanicData.items[selected.id]
+    local destination=catalog and catalog.slot
+    if not destination then return nil,"unsupported_item" end
+    local replacement,reason=resolve(selected,destination,snapshot.character.level)
     if not replacement then return nil,reason end
-    alternative[2]=replacement
+    alternative[destination]=replacement
     return assemble(baseline),assemble(alternative)
 end

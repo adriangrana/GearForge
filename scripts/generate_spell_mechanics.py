@@ -21,13 +21,13 @@ def item_effects(raw):
     if effect["buffId"] != 23271 or set(effect["scalingOptions"]) != {"0"}:
         raise ValueError("Unexpected on-use effect")
     result = {18820: {"requiredLevel": item["reqLvl"], "effect": effect}}
-    for item_id in (22403, 18814):
-        neck = next(row for row in catalog["items"] if row["id"] == item_id)
-        if (neck["type"] != 2 or set(neck["scalingOptions"]) != {"0"}
-                or any(neck.get(field) for field in ("itemEffects", "setName", "randomSuffixOptions", "classAllowlist"))):
-            raise ValueError(f"Unsupported properties in static neck {item_id}")
-        base = neck["scalingOptions"]["0"]
-        result[item_id] = {"requiredLevel": neck["reqLvl"], "itemLevel": base["ilvl"], "slot": 2, "stats": base["stats"]}
+    for item_id, slot, armor in ((22403, 2, None), (18814, 2, None), (10041, 1, 1)):
+        row = next(row for row in catalog["items"] if row["id"] == item_id)
+        if (row["type"] != slot or row.get("armorType") != armor or set(row["scalingOptions"]) != {"0"}
+                or any(row.get(field) for field in ("itemEffects", "setName", "randomSuffixOptions", "classAllowlist"))):
+            raise ValueError(f"Unsupported properties in static item {item_id}")
+        base = row["scalingOptions"]["0"]
+        result[item_id] = {"requiredLevel": row["reqLvl"], "itemLevel": base["ilvl"], "slot": slot, "stats": base["stats"]}
     return result
 
 
@@ -122,6 +122,11 @@ def render(raw, sources, reference, items):
                        "damagePctPerStack": float(num(next(line for line in rows[12579] if "ID: 688253," in line), "BasePoints")),
                        "coefficientPctPerStack": float(num(next(line for line in rows[12579] if "ID: 1364854," in line), "BasePoints"))}}
     buffs = {}
+    frost["fingers"] = {"auraId": 400669, "durationMs": int(num(rows[400669][0], "DurationMs"))}
+    frost["coldSnapCooldownMs"] = int(num(rows[12472][0], "CooldownMs"))
+    lance = rows[1240047]
+    frost["iceLance"] = {"speed": int(num(lance[0], "Speed")),
+                        "frozenMultiplier": 1 + float(num(next(line for line in lance if "ID: 1238152," in line), "BasePoints")) / 100}
     for spell in (1459, 1460, 1461, 10156, 10157, 23028):
         effect, = (line for line in rows[spell] if "Aura: dbcenums.A_MOD_STAT," in line
                    and int(num(line, "Misc")) == 3)

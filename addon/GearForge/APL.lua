@@ -24,6 +24,8 @@ function M.compile(profile)
         assert(type(node)=="table","invalid APL value")
         if node.kind=="resource" or node.kind=="resourcePct" then
             assert(profile.resources[node.id],"unknown APL resource")
+        elseif node.kind=="casting" then
+            assert(profile.pickAtHardcastEnd==true and actions[node.id],"unimplemented casting read")
         elseif node.kind=="cooldownMs" or node.kind=="charges" or node.kind=="chargeMs" then
             assert(actions[node.id],"unknown APL action")
             if node.kind~="cooldownMs" then assert(actions[node.id].charges,"action has no charges") end
@@ -85,6 +87,7 @@ local function value(node,state)
         local scale=kind=="resourcePct" and (pool.max>0 and 100/pool.max or 0) or 1
         return current*scale,slope*scale,boundary
     end
+    if kind=="casting" then return state.castingId==node.id and 1 or 0,0,math.huge end
     if kind=="cooldownMs" then
         local shared=state.actions[node.id].sharedCooldown
         local ready=math.max(state.ready[node.id] or 0,shared and state.sharedReady[shared.id] or 0)
@@ -317,6 +320,11 @@ function M.fromUpstream(rotation,profile)
                 reaction=value.includeReactionTime or nil},right=0}
         elseif key=="dotIsActive" then
             return {op="gt",left=dot(value),right=0}
+        elseif key=="spellIsCasting" then
+            fields(value,{spellId=true})
+            local action=spells[identifier(value.spellId)]
+            assert(profile.pickAtHardcastEnd==true and action,"unimplemented upstream casting read")
+            return {op="eq",left={kind="casting",id=action.id},right=1}
         end
         error("unsupported upstream APL condition: "..tostring(key))
     end

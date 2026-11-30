@@ -33,7 +33,8 @@ assert(pair.baseline.resources.mana.max==2928 and pair.alternative.resources.man
 assert(pair.baseline.resources.mana.idlePerSecond==22.75 and pair.baseline.resources.mana.castingPerSecond==0)
 assert(pair.baseline.actions[1].castMs==2500 and pair.alternative.actions[1].castMs==2500)
 assert(math.abs(pair.baseline.actions[1].hit-.84)<1e-10 and math.abs(pair.alternative.actions[1].hit-.83)<1e-10)
-assert(math.abs(pair.baseline.actions[1].crit-.024344)<1e-10 and math.abs(pair.alternative.actions[1].crit-.024176)<1e-10)
+assert(math.abs(pair.baseline.actions[1].crit-.034344)<1e-10 and math.abs(pair.alternative.actions[1].crit-.034176)<1e-10)
+assert(pair.baseline.statLayers.racial.spellCritPct==1)
 assert(math.abs(pair.alternative.actions[1].min-pair.baseline.actions[1].min-25*.8140000104904175)<1e-8)
 snapshot.spellbook.entries[2]={id=10157,passive=false}
 encounter.buffPolicy="self"
@@ -75,3 +76,36 @@ for _,duration in ipairs({30000,60000,120000,300000}) do
     assert(result.actions.cone and result.actions.cone.casts>=1)
 end
 print("native equipment capture tests passed")
+encounter.frostPolicy="winter_chill_fingers_reference"
+for rank=1,2 do
+    snapshot.talents[3]={definitionId=135294,rank=rank}
+    local fingers=assert(ns.FrostReference.buildCapturePair(snapshot,0,7,encounter)).baseline
+    assert(fingers.actions[4].aura.maxStacks==rank and fingers.actions[1].procs[2].chance==.15)
+    assert(fingers.talentCoverage.effectsComplete and not fingers.talentCoverage.combatComplete)
+end
+encounter.frostPolicy="ice_lance_oracle_reference"
+assert(not ns.FrostReference.buildCapturePair(snapshot,0,7,encounter))
+snapshot.spellbook.entries[3]={id=1240047,passive=false}
+assert(not ns.FrostReference.buildCapturePair(snapshot,0,7,encounter),"Ice Lance requires its talent unlock")
+snapshot.talents[4]={definitionId=135298,rank=3}
+snapshot.talents[5]={definitionId=135297,rank=1}
+local oracle=assert(ns.FrostReference.buildCapturePair(snapshot,0,7,encounter)).baseline
+assert(oracle.actions[5].selfAuraDamage.multiplier==4 and oracle.actions[5].proc.phase=="castResult")
+assert(oracle.actions[1].selfAuraDamage.critBonus==.5 and oracle.actions[5].selfAuraDamage.critBonus==.5)
+assert(oracle.context.unknownServerEffects[1]==1238153 and not oracle.talentCoverage.combatComplete)
+assert(ns.CombatKernel.simulate(oracle,12345).actions.iceLance.casts>0)
+snapshot.talents[6]={definitionId=135296,rank=1}
+snapshot.spellbook.entries[4]={id=12472,passive=false}
+local withSnap=assert(ns.FrostReference.buildCapturePair(snapshot,0,7,encounter)).baseline
+assert(withSnap.actions[6].cooldownMs==600000 and ns.CombatKernel.simulate(withSnap,12345).actions.coldSnap.casts==1)
+snapshot.bags[1]=neck(10041,50,"bag",7,0)
+local helm=assert(ns.FrostReference.buildCapturePair(snapshot,0,7,encounter)).alternative
+assert(helm.equipment.slots[1].id==10041 and helm.equipment.slots[2].id==22403)
+assert(helm.equipment.stats.armor==58 and helm.equipment.stats.spellPower==30)
+assert(math.abs(helm.resources.mana.idlePerSecond-(6.25+132*1.1/8))<1e-10)
+snapshot.character.race="Gnome"
+local gnome=assert(ns.FrostReference.buildCapturePair(snapshot,0,7,encounter)).baseline
+assert(gnome.statLayers.derived.intellect==136 and gnome.statLayers.derived.spirit==120)
+assert(math.abs(gnome.resources.mana.max-3121.65)<1e-9)
+snapshot.character.level=59
+assert(not ns.FrostReference.buildCapturePair(snapshot,0,7,encounter),"do not extrapolate level 60 stats")

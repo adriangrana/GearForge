@@ -79,10 +79,53 @@ local sliced=K.newJob(periodicProfile,10,17)
 while not sliced:stepEvents(3) do end
 local batched=K.newJob(periodicProfile,10,17);batched:step(10)
 assert(sliced:result().metrics.dps.mean==batched:result().metrics.dps.mean)
+assert(sliced:result().actionStandardErrors.periodic.total==0)
+local coin=action("coin")
+coin.hit=.5
+local coinProfile=profile(coin);coinProfile.durationMs=2000
+local sample=K.newJob(coinProfile,25,17);sample:step(25)
+local observed=sample:result()
+local rate=observed.actions.coin.hits
+assert(rate>0 and rate<1)
+assert(math.abs(observed.actionStandardErrors.coin.hits-math.sqrt(rate*(1-rate)/24))<1e-12)
 local cancelled=K.newJob(periodicProfile,10,17)
 cancelled:stepEvents(1);cancelled:cancel()
 assert(not pcall(function() cancelled:result() end))
 local hitAction=action("hit")
+local cooldownSpell,reset=action("cooldownSpell"),action("reset")
+cooldownSpell.castMs=0;cooldownSpell.gcdMs=0;cooldownSpell.cooldownMs=20000
+reset.kind="utility";reset.castMs=0;reset.gcdMs=0;reset.min=0;reset.max=0;reset.cooldownMs=30000
+reset.resetCooldowns={"cooldownSpell"}
+local resetProfile=profile(cooldownSpell);resetProfile.actions[2]=reset
+local resetResult=K.simulate(resetProfile,1).actions
+assert(resetResult.cooldownSpell.casts==2 and resetResult.reset.casts==1)
+reset.resetCooldowns={"reset"}
+assert(not pcall(K.prepare,resetProfile),"a cooldown reset cannot reset itself")
+local grantCharge,spendCharge=action("grantCharge"),action("spendCharge")
+grantCharge.castMs=0;grantCharge.gcdMs=0;grantCharge.cooldownMs=20000
+grantCharge.aura={id="charge",durationMs=1000,maxStacks=2,stacks=2}
+spendCharge.castMs=0;spendCharge.cooldownMs=20000;spendCharge.hit=0
+spendCharge.spendAuraAfterCast={id="charge",delayMs=10}
+local chargeProfile=profile(grantCharge);chargeProfile.actions[2]=spendCharge
+chargeProfile.durationMs=9
+assert(K.simulate(chargeProfile,1).auras.charge.stacks==2)
+chargeProfile.durationMs=11
+assert(K.simulate(chargeProfile,1).auras.charge.stacks==1,"an eligible miss still spends a charge after the batch")
+local refreshCharge=action("refreshCharge")
+refreshCharge.kind="utility";refreshCharge.castMs=0;refreshCharge.gcdMs=0;refreshCharge.min=0;refreshCharge.max=0
+refreshCharge.triggeredOnly=true;refreshCharge.aura=grantCharge.aura
+chargeProfile.actions[3]=refreshCharge
+spendCharge.hit=1;spendCharge.travelMs=5
+spendCharge.proc={action="refreshCharge",trigger="hit",chance=1,icdMs=0}
+assert(K.simulate(chargeProfile,1).auras.charge.stacks==2,"an impact inside the batch protects the refreshed charges")
+grantCharge.aura.durationMs=2
+spendCharge.selfAuraDamage={id="charge",multiplier=4,critBonus=1}
+spendCharge.proc=nil
+local frozen=K.simulate(chargeProfile,1).actions.spendCharge
+assert(frozen.total==800 and frozen.crits==1,"the projectile carries its frozen outcome past aura expiry")
+grantCharge.enabled=false
+local unfrozen=K.simulate(chargeProfile,1).actions.spendCharge
+assert(unfrozen.total==100 and unfrozen.crits==0,"an inactive aura grants neither damage nor crit")
 hitAction.castMs=0;hitAction.gcdMs=1000
 hitAction.proc={trigger="hit",chance=1,icdMs=3000,action="proc"}
 local procAction=action("proc")
@@ -306,6 +349,7 @@ missile.proc.phase="castResult"
 local beforeLanding=K.simulate(inFlight,1).actions
 assert(beforeLanding.missile.hits==0 and beforeLanding.missileProc and beforeLanding.missileProc.casts==1,
         "cast-result proc must see a landed roll before impact")
+assert(beforeLanding.missile.resolvedHits==1 and beforeLanding.missile.hits==0,"rolling and landing are separate counters")
 inFlight.durationMs=2500
 assert(K.simulate(inFlight,1).actions.missileProc.casts==1,"impact must not repeat a cast-result proc")
 missile.hit=0

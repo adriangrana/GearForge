@@ -49,13 +49,40 @@ function M.apply(profile,snapshot)
     for _,talent in ipairs(mapping.unresolved) do
         local effects=classHandlers[talent.field] and ns.SpellMechanicData.talents[talent.spellId]
         if talent.field=="wintersChill" and snapshot.character.class=="MAGE" and profile.context
-            and profile.context.scope=="frostbolt_cone_reference" then
+            and (profile.context.scope=="frostbolt_cone_reference" or profile.context.scope=="frostbolt_cone_fingers_reference") then
             local bolt,cone,chill=profile.actions[1],profile.actions[2],profile.actions[3]
-            assert(bolt.id=="frostbolt" and bolt.proc and bolt.proc.action=="wintersChill"
+            local proc=bolt.proc or (bolt.procs and bolt.procs[1])
+            assert(bolt.id=="frostbolt" and proc and proc.action=="wintersChill"
                 and cone and cone.spellId==10161 and cone.targetStackDamage and cone.targetStackDamage.id=="wintersChill"
                 and chill and chill.id=="wintersChill" and chill.aura and chill.aura.spellId==12579,
                 "incomplete Winter's Chill reference binding")
             coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="wintersChillReference"}
+        elseif talent.field=="fingersOfFrost" and snapshot.character.class=="MAGE" and profile.context
+            and profile.context.scope=="frostbolt_cone_fingers_reference" then
+            local bolt,cone,fingers=profile.actions[1],profile.actions[2],profile.actions[4]
+            assert(bolt.procs and bolt.procs[2] and bolt.procs[2].action=="fingersOfFrost"
+                and cone.proc and cone.proc.action=="fingersOfFrost" and fingers.aura.spellId==400669
+                and bolt.spendAuraAfterCast.id==fingers.aura.id and cone.spendAuraAfterCast.id==fingers.aura.id,
+                "incomplete Fingers of Frost reference binding")
+            coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="fingersReference"}
+        elseif talent.field=="shatter" and snapshot.character.class=="MAGE" and profile.context
+            and profile.context.scope=="frostbolt_cone_fingers_reference" then
+            local bonus=ns.SpellMechanicData.talents[talent.spellId][1].values[talent.rank]/100
+            for _,action in ipairs(profile.actions) do
+                if action.spendAuraAfterCast and action.spendAuraAfterCast.id=="fingersOfFrost" then
+                    action.selfAuraDamage=action.selfAuraDamage or {id="fingersOfFrost",multiplier=1}
+                    action.selfAuraDamage.critBonus=bonus
+                end
+            end
+            coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="shatterReference"}
+        elseif talent.field=="iceLance" and snapshot.character.class=="MAGE" and profile.context
+            and profile.context.scope=="frostbolt_cone_fingers_reference" and profile.actions[5]
+            and profile.actions[5].spellId==1240047 then
+            coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="iceLanceUnlock"}
+        elseif talent.field=="coldSnap" and snapshot.character.class=="MAGE" and profile.context
+            and profile.context.scope=="frostbolt_cone_fingers_reference" and profile.actions[6]
+            and profile.actions[6].spellId==12472 and profile.actions[6].resetCooldowns then
+            coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="coldSnapReference"}
         elseif not effects then coverage.unresolved[#coverage.unresolved+1]={definitionId=talent.definitionId,reason="handler_missing"}
         else
             for _,effect in ipairs(effects) do

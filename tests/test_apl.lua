@@ -78,6 +78,17 @@ reactive.durationMs=351
 assert(ns.CombatKernel.simulate(reactive,1).actions.react.casts==1,"active aura must wake at the reaction threshold")
 grant.aura.durationMs=250
 assert(not ns.CombatKernel.simulate(reactive,1).actions.react,"expired auras must not become visible")
+local hardcast,follow=action("hardcast"),action("follow")
+hardcast.spellId=9003;hardcast.castMs=2000
+follow.spellId=9004;follow.castMs=0
+local queued={source="synthetic",durationMs=2100,pickAtHardcastEnd=true,resources={},actions={hardcast,follow},
+    upstreamAPL={type="TypeAPL",priorityList={
+        {action={condition={spellIsCasting={spellId={spellId=9003}}},castSpell={spellId={spellId=9004}}}},
+        {action={castSpell={spellId={spellId=9003}}}},
+    }}}
+assert(ns.CombatKernel.simulate(queued,1).actions.follow.casts==1)
+queued.pickAtHardcastEnd=nil
+assert(not pcall(ns.CombatKernel.prepare,queued),"casting conditions require hardcast pick support")
 local first,second,probe=action("first"),action("second"),action("probe")
 first.cooldownMs=20000;second.cooldownMs=20000;probe.cooldownMs=20000
 first.sharedCooldown={id="group",durationMs=6000};second.sharedCooldown={id="group",durationMs=6000}
