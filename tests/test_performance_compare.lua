@@ -14,10 +14,11 @@ assert(job:step(25))
 local r=job:result()
 assert(r.status=="synthetic_only" and r.metrics.dps.baseline==50 and r.metrics.dps.alternative==55)
 assert(r.metrics.dps.delta==5 and r.metrics.dps.percent==10 and r.metrics.dps.deltaSE==0)
+assert(r.metrics.dps.deltaCI95.low==5 and r.metrics.dps.deltaCI95.high==5)
 assert(r.metrics.hps.percent==nil)
 local same=ns.PerformanceCompare.newJob(profile(100),profile(100),2,12345)
 same:step(2)
-assert(same:result().metrics.dps.delta==0)
+assert(same:result().metrics.dps.delta==0 and not same:result().metrics.dps.deltaCI95)
 local changed=profile(100);changed.durationMs=20000
 assert(not pcall(ns.PerformanceCompare.newJob,profile(100),changed,2,12345))
 changed=profile(100);changed.source="game"

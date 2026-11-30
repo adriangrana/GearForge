@@ -40,7 +40,7 @@ Class-independent capture and item-stat UI do not change these statuses. Direct 
 | Melee outcomes | I, U; sourced order and formulas | Weapon AP, off-hand penalty, cast resets, white table and basic special table; no gear/level probability derivation or armor |
 | Learned ranks | I, U | Highest active ID from complete book and explicit ordered ladder; no automatic APL ID replacement or profile certification |
 | Frostbolt control | I, U; isolated CLI parity | Exact trained rank, supported static talents, completion cost and projectile travel; three level-60 action comparisons, plus source-backed level-4 fixture |
-| Frost capture bridge | I, U; external executable matrix | Schema-2 Mage, level 60, pinned full APL in CLI, physical neck alternative and catalog mapping; no native gear reconstruction or confirmed live export |
+| Frost capture bridge | I, U; external executable matrix | Schema-2 Mage 60, pinned full APL in CLI, physical single-slot cloth and neck alternatives; no confirmed live export |
 | Capture-based Frost reference | I, U; scoped comparison only | 319 catalog-derived static items in ten single slots; Human/Gnome Mage 60 and Dwarf humanoid diagnostic. The original Human APL runs in Lua against one or three fixed bosses with scoped Blizzard and per-target Winter's Chill. No client certification. |
 | Full Frost vertical | N | General gear legality, other racial effects, low-level stat dependencies, full encounter mechanics and certified tooltip results remain open |
 | Pets / incoming damage / effective healing | N | Required per profile |

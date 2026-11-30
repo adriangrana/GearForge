@@ -881,6 +881,13 @@ function M.newTrial(profile,seed)
     number(seed,1,2147483646,"seed",true)
     return iteration(M.prepare(profile),rng(seed))
 end
+function M.trialFactory(profile)
+    local prepared=M.prepare(profile)
+    return function(seed)
+        number(seed,1,2147483646,"seed",true)
+        return iteration(prepared,rng(seed))
+    end
+end
 function M.simulate(profile,seed)
     local trial=M.newTrial(profile,seed)
     while not trial:stepEvents(1000) do end

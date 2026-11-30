@@ -21,7 +21,7 @@ end
 assert(handle.result.metrics.dps.delta==5 and frames>1)
 handle.result.metrics.dps.delta=999
 local cached=runner:compare(first,second,3,17)
-assert(cached.status=="complete" and cached.result.metrics.dps.delta==5,"cached result was mutable")
+assert(cached.status=="complete" and cached.cacheHit and cached.result.metrics.dps.delta==5,"cached result was mutable")
 second.actions[1].min=120;second.actions[1].max=120
 local changed=runner:compare(first,second,3,17)
 assert(changed.status=="queued","full profile must participate in cache identity")

@@ -12,7 +12,7 @@ Acceptance: automatic, standalone, mechanically justified gear comparisons. No s
 | M5 | All class/tree/level profiles, weapons, pets, racials, healing and mitigation | Not implemented |
 | M6 | Legal equipment resolver, paired seeds, combinations, optimizer, uncertainty | Catalog-derived static cloth and neck items in single slots; special effects fail closed; legal optimizer absent |
 | M7 | Automatic tooltip integration, frame budget, queue, cancellation, bounded complete-key cache | **Not complete:** character performance is not integrated into the tooltip or equipment comparison. The frame runner and opt-in partial diagnostic do not fulfill this milestone. |
-| M8 | Native encounter/profile config, Quick Sim, Top Gear, progress, results and coverage | Native static gear UI only |
+| M8 | Native encounter/profile config, Quick Sim, Top Gear, progress, results and coverage | Static gear UI and opt-in Frostbolt-only paired experiment; no general Quick Sim or Top Gear |
 | M9 | Parity, performance, API mocks, all-level observations, coverage certification | Unit regression baseline only |
 | M10 | Clean licensed ZIP, migration/localization, live install and release review | Licensed TOC-versioned ZIP tested; not release-ready |
 

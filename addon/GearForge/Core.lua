@@ -156,7 +156,7 @@ function GF.capture()
     end
     local talents, talentStatus, talentReason = captureTalents()
     local snapshot = {
-        schemaVersion=2, addonVersion="0.1.18-alpha", capturedAt=time(),
+        schemaVersion=2, addonVersion="0.1.19-experimental", capturedAt=time(),
         client={version=version,build=build,interface=interface,locale=GetLocale()},
         character={name=UnitName("player"), realm=GetRealmName(), class=class, race=race, level=UnitLevel("player")},
         equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, talentReason=talentReason, warnings=warnings,
@@ -209,7 +209,7 @@ local function show(mode)
         p:SetScript("OnDragStop", p.StopMovingOrSizing)
         local title = p:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
         title:SetPoint("TOPLEFT",16,-15)
-        title:SetText("GearForge | 0.1.18 alpha")
+        title:SetText("GearForge | 0.1.19 experimental")
         local close = CreateFrame("Button",nil,p,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT",-2,-2)
         local status = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -284,6 +284,7 @@ for _,event in ipairs({"UNIT_AURA","UNIT_STATS","UNIT_ATTACK_POWER","UNIT_RANGED
     "UNIT_MAXPOWER","COMBAT_RATING_UPDATE","PLAYER_REGEN_DISABLED"}) do pcall(frame.RegisterEvent,frame,event) end
 frame:SetScript("OnEvent",function(_,event,unit)
     if event:match("^UNIT_") and unit~="player" then return end
+    ns.GearWindow.invalidateExperiment()
     if event == "PLAYER_LOGOUT" or event == "PLAYER_LEAVING_WORLD" then
         inWorld = false
         ns.PreviewTooltip.invalidate()

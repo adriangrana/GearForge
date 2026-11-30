@@ -25,6 +25,8 @@ ns.Spellbook={capture=function() return book end}
 ns.Spells={capture=function() return {} end}
 local refreshed=0
 local invalidated,ticks=0,0
+local experimentsInvalidated=0
+ns.GearWindow={invalidateExperiment=function() experimentsInvalidated=experimentsInvalidated+1 end}
 debugprofilestop=function() return 0 end
 ns.SimulationRunner={new=function(options)
     assert(options.clock==debugprofilestop)
@@ -39,10 +41,13 @@ timers[1]()
 assert(refreshed==1 and GearForgeDB.snapshotJSON:find('"equipped":%[%]'))
 scripts.OnUpdate();assert(ticks==1 and ns.simulations)
 local previousInvalidations=invalidated
+local previousExperiments=experimentsInvalidated
 eventHandler(frame,"UNIT_AURA","target")
 assert(invalidated==previousInvalidations,"other unit aura must not invalidate player work")
+assert(experimentsInvalidated==previousExperiments)
 eventHandler(frame,"UNIT_AURA","player")
 assert(invalidated==previousInvalidations+1)
+assert(experimentsInvalidated==previousExperiments+1)
 timers[#timers]()
 local saved=GearForgeDB
 local function attempt()

@@ -55,6 +55,7 @@ function M.newJob(baseline,alternative,iterations,seed)
         assert((pool.model or "continuous")== (alternative.resources[k].model or "continuous"),"resource models differ")
     end
     for k in pairs(alternative.resources) do assert(baseline.resources[k],"resource pools differ") end
+    local baselineTrial,alternativeTrial=ns.CombatKernel.trialFactory(baseline),ns.CombatKernel.trialFactory(alternative)
     local job={done=0,total=iterations,seed=seed,status="pending",metrics={}}
     local trial,baselineResult
     for _,k in ipairs({"dps","hps"}) do job.metrics[k]={baseline=0,alternative=0,delta=0,m2=0} end
@@ -66,7 +67,7 @@ function M.newJob(baseline,alternative,iterations,seed)
             self.status="running"
             if not trial then
                 if not baselineResult then self.seed=ns.CombatKernel.nextTrialSeed(self.seed) end
-                trial=ns.CombatKernel.newTrial(baselineResult and alternative or baseline,self.seed)
+                trial=(baselineResult and alternativeTrial or baselineTrial)(self.seed)
             end
             local complete,consumed=trial:stepEvents(count-used)
             used=used+consumed
@@ -102,16 +103,19 @@ function M.newJob(baseline,alternative,iterations,seed)
     function job:cancel()
         if self.status=="complete" then return false end
         if trial then trial:cancel() end
-        trial=nil;baselineResult=nil;baseline=nil;alternative=nil;self.status="cancelled"
+        trial=nil;baselineResult=nil;baselineTrial=nil;alternativeTrial=nil;self.status="cancelled"
         return true
     end
     function job:result()
         assert(self.status=="complete","job incomplete")
         local out={status="synthetic_only",iterations=self.done,seed=seed,metrics={}}
         for k,m in pairs(self.metrics) do
+            local se=self.done>1 and math.sqrt(math.max(0,m.m2/(self.done-1))/self.done) or nil
+            local degrees=self.done-1
+            local critical=degrees>=30 and (1.96+2.373/degrees+2.836/(degrees*degrees)) or nil
             out.metrics[k]={baseline=m.baseline,alternative=m.alternative,delta=m.delta,
                 percent=m.baseline>0 and 100*m.delta/m.baseline or nil,
-                deltaSE=self.done>1 and math.sqrt(math.max(0,m.m2/(self.done-1))/self.done) or nil}
+                deltaSE=se,deltaCI95=critical and {low=m.delta-critical*se,high=m.delta+critical*se} or nil}
         end
         return out
     end

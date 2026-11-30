@@ -128,6 +128,37 @@ Sources at 933a712647a31ac12184a430ad664a904ec385f6: `sim/core/mana.go`; `sim/co
 - Eight blocks of 400 trials with seeds `12345 + 104729 * block`, blocks 0-7, gave these Lua-minus-WoWSims means and 95% Student intervals across blocks: DPS +1.89 [-2.44, +6.21]; casts per fight Frostbolt +0.108 [+0.057, +0.160], Ice Lance -0.064 [-0.116, -0.012], Cone +0.049 [+0.024, +0.074], Evocation -0.088 [-0.120, -0.057]. The cast counts differ even though the total DPS interval includes zero. This does not establish equivalence.
 - The oracle trace (`simOptions.debug=true`, 1 trial, seed `12345`) begins Barrier at -5.00 s, Frostbolt at -3.50 s and Blink at -1.00 s, matching the native opener fixture. Its Evocation at exactly 30.00 s counts in the CLI even though it cannot affect this fight; Lua does not initiate a new action at the endpoint. This explains a possible contribution to the count difference, not the full residual. No tuning to match the aggregate was applied.
 
-### Unverified Acceptance
+### Paired Frost Equipment Deltas
 
-No full game profile has P/C/V certification. No generated number from the synthetic engine has been presented as a character result. Completing talent/proc/item effects, legal Top Gear, real class rotations, weapon/pet combat, full healing/mitigation and encounter mechanics remains implementation work, not merely missing tests. Live API/visual validation and lower-level observations require running Forever with appropriate characters. No private SavedVariables were accessed; no game files, remote branches or published packages were changed.
+`python -B -m scripts.check_frost_capture --engine .gearforge/wowsim-cli/wowsimcli.exe --paired --iterations 1000 --output .gearforge/frost-paired.local.json` reused the original eight pairs plus two static slot changes and three short Frostbolt-only controls. Seed `12345`; each interval is within-engine, not a pairing of Lua with WoWSims. Full APL results (DPS, alternative minus baseline):
+
+| Build / swap | Duration | Lua delta [95% CI] | WoWSims delta [95% CI] |
+| --- | ---: | ---: | ---: |
+| Preset collar | 30 s | +6.61 [5.12, 8.10] | +5.59 [4.02, 7.16] |
+| Preset collar | 60 s | +8.09 [6.88, 9.29] | +7.41 [6.19, 8.62] |
+| Preset collar | 120 s | +4.11 [3.41, 4.81] | +3.17 [2.44, 3.90] |
+| Preset collar | 300 s | +2.43 [2.03, 2.84] | +2.03 [1.65, 2.42] |
+| Point unspent collar | 30 s | +6.57 [5.13, 8.00] | +5.91 [4.48, 7.34] |
+| Point unspent collar | 60 s | +7.06 [5.80, 8.33] | +7.07 [5.86, 8.28] |
+| Point unspent collar | 120 s | +4.51 [3.83, 5.19] | +3.17 [2.43, 3.91] |
+| Point unspent collar | 300 s | +2.70 [2.30, 3.10] | +1.87 [1.47, 2.27] |
+| Preset chest | 30 s | -15.03 [-16.35, -13.71] | -14.44 [-15.89, -12.99] |
+| Preset waist | 30 s | +24.70 [23.06, 26.34] | +24.05 [22.38, 25.72] |
+
+The paired runs strengthen the direction evidence for the original collar, not the live validity of the full rotation. Chest and waist use the same item swaps as the isolated controls below.
+
+### Experimental Acceptance
+
+**Frostbolt Lab differential gate.** The eight historical collar means agree in direction, but those means alone cannot justify recommendations. Pair alternative minus baseline at the same seed index within each engine; WoWSims uses `saveAllValues`, with contiguous seed chunks concatenated in request order, and Lua reuses each trial seed across the pair. The 95% intervals are Student approximations on the paired differences, not differences of marginal intervals. Cross-engine acceptance is conservative: the entire interval `[Lua.low - CLI.high, Lua.high - CLI.low]` must lie within `±max(1 DPS, 1% of Lua baseline)`. Both individual intervals must lie beyond `max(1 DPS, 0.5% of Lua baseline)` in the same direction. These are engineering thresholds for the Frostbolt control, not a simultaneous confidence claim or live certification. No reference match, unresolved mechanics, or an interval crossing either gate means no recommendation.
+
+For the in-client control (1,000 pairs, seed 12345, 30 s, Human Mage 60, Improved Frostbolt 5 only, self Arcane Intellect, target 63 at 28 yards):
+
+| Change | Lua delta [95% CI] | WoWSims delta [95% CI] | Control verdict |
+| --- | ---: | ---: | --- |
+| 22403 to 18814 (neck, power/hit) | +4.87 [4.46, 5.27] | +4.83 [4.41, 5.24] | Improvement |
+| 10021 to 2034 (chest, power loss) | -3.95 [-4.01, -3.88] | -3.93 [-3.99, -3.87] | Regression |
+| Empty waist to 18405 (power/crit/intellect) | +6.03 [5.86, 6.19] | +5.90 [5.75, 6.06] | Improvement |
+
+Chest and waist scenarios retain neck 22403. The Lua experiment matches the complete modeled combat stat vectors to this evidence; it does not extrapolate its verdicts to unmatched vectors. The full APL uses unknown server effects and does not qualify. See [Forever procedure](FOREVER_EXPERIMENT.md) for the in-client checks still unverified live.
+
+No full game profile has P/C/V certification. The experimental window reports Frostbolt-only deltas, not character results. Completing talent/proc/item effects, legal Top Gear, real class rotations, weapon/pet combat, full healing/mitigation and encounter mechanics remains implementation work, not merely missing tests. Live API/visual validation and lower-level observations require running Forever with appropriate characters. No private SavedVariables were accessed; no game files, remote branches or published packages were changed.

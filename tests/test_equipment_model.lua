@@ -1,6 +1,7 @@
 local ns={}
 for _,name in ipairs({"SpellMechanicData","BuffModel","EquipmentModel","MagicOutcome","EventQueue","ResourceModel","APL",
-    "TalentData","TalentResolver","TalentEffects","CombatKernel","DirectSpellData","SpellModel","CharacterStats","FrostReference"}) do
+    "TalentData","TalentResolver","TalentEffects","CombatKernel","DirectSpellData","SpellModel","CharacterStats","FrostReference",
+    "PerformanceCompare","SimulationRunner","ExperimentalCompare"}) do
     assert(loadfile("addon/GearForge/"..name..".lua"))("GearForge",ns)
 end
 local function neck(id,level,location,slot,bag)
@@ -18,12 +19,30 @@ assert(after.stats.stamina==7 and after.stats.intellect==7 and after.stats.spell
 assert(before.slots[2].itemString==snapshot.equipped[1].itemString)
 assert(after.slots[2].sourceSlot==7 and after.slots[2].sourceBag==0)
 assert(snapshot.equipped[1].id==22403)
+snapshot.spellbook.entries[2]={id=10157,passive=false}
+local experiment=ns.ExperimentalCompare
+local experimental=assert(experiment.build(snapshot,snapshot.bags[1],2))
+local oracle=assert(experiment.oracleInterval(experimental))
+local runner=ns.SimulationRunner.new({clock=function() return 0 end})
+local first=assert(runner:compare(experimental.baseline,experimental.alternative,experiment.iterations,experiment.seed))
+while first.active do runner:tick() end
+local metric=first.result.metrics.dps
+assert(experiment.classify(metric,oracle)=="improvement" and experiment.classify(metric,nil)=="inconclusive")
+assert(experiment.classify({baseline=metric.baseline,deltaCI95={low=-1,high=7}},oracle)=="inconclusive")
+local cached=assert(runner:compare(experimental.baseline,experimental.alternative,experiment.iterations,experiment.seed))
+assert(cached.cacheHit and cached.result.metrics.dps.delta==metric.delta)
+assert(not experiment.build(snapshot,snapshot.bags[1],5))
+snapshot.spellbook.entries[2]=nil
 snapshot.bags[2]=neck(4045,42,"bag",8,0)
 local _,wrist=model.resolvePair(snapshot,0,8)
 assert(wrist.slots[9].id==4045 and wrist.stats.intellect==16 and wrist.stats.armor==24)
 snapshot.bags[2]=neck(18820,66,"bag",8,0)
 local special,specialReason=model.resolvePair(snapshot,0,8)
 assert(not special and specialReason=="unsupported_item_effect")
+snapshot.spellbook.entries[2]={id=10157,passive=false}
+local rejected,experimentReason=experiment.build(snapshot,snapshot.bags[2],13)
+assert(not rejected and experimentReason=="unsupported_item_effect")
+snapshot.spellbook.entries[2]=nil
 snapshot.bags[2]=nil
 snapshot.bags[1].itemString="item:18814::::::::60::::1:101"
 local missing,reason=model.resolvePair(snapshot,0,7)

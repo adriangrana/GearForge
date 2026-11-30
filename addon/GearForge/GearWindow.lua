@@ -62,14 +62,83 @@ end
 local function setIcon(b,i)
     b.item=i;b.tex:SetTexture(iconFor(i));b:SetShown(i~=nil)
 end
+local function stopExperiment()
+    M.experimentToken=nil
+    if M.experiment then M.experiment:cancel();M.experiment=nil end
+end
+function M.invalidateExperiment()
+    M.snapshot=nil
+    stopExperiment()
+    if M.panel then
+        M.panel.experimentButton:SetText("Frostbolt Lab")
+        M.panel.note:SetText(tr("Captura caducada. Actualiza para comparar.","Capture expired. Refresh to compare."))
+    end
+end
+local function runExperiment()
+    local panel=M.panel
+    if M.experiment and M.experiment.active then
+        stopExperiment()
+        panel.note:SetText(tr("Comparacion cancelada.","Comparison cancelled."))
+        panel.experimentButton:SetText("Frostbolt Lab")
+        return
+    end
+    local row,snapshot=M.selected,M.snapshot
+    if InCombatLockdown() or not snapshot or not ns.simulations or not row then
+        panel.note:SetText(tr("Actualiza y selecciona fuera de combate.","Refresh and select an item out of combat."))
+        return
+    end
+    local experiment=ns.ExperimentalCompare
+    local ok,pair,reason=pcall(experiment.build,snapshot,#row.candidate==1 and row.candidate[1] or nil,row.slot)
+    if not ok or not pair then
+        panel.note:SetText(tr("Sin resultado: ","No result: ")..tostring(ok and reason or pair))
+        return
+    end
+    local started=debugprofilestop()
+    local token={}; M.experimentToken=token
+    local function display(status,result,progress,errorText,cacheHit)
+        if M.experimentToken~=token then return end
+        local elapsed=debugprofilestop()-started
+        if status=="complete" then
+            local metric=result.metrics.dps
+            local interval=metric.deltaCI95
+            local verdict=experiment.classify(metric,experiment.oracleInterval(pair))
+            local text=verdict=="improvement" and tr("Mejora en el control","Improves in control")
+                or verdict=="regression" and tr("Empeora en el control","Worse in control")
+                or tr("Inconcluso","Inconclusive")
+            panel.note:SetText(string.format("Frostbolt: %+.2f DPS [%.2f, %.2f] | %s\n%d %s | %.0f ms | %s",
+                metric.delta,interval.low,interval.high,text,result.iterations,tr("pares","pairs"),elapsed,
+                cacheHit and tr("cache","cache hit") or tr("calculado","computed")))
+        elseif status=="running" or status=="queued" then
+            panel.note:SetText(string.format("Frostbolt | %.0f%% | %.0f ms",progress*100,elapsed))
+            return
+        else
+            panel.note:SetText(tr("Sin resultado: ","No result: ")..tostring(errorText or status))
+        end
+        panel.experimentButton:SetText("Frostbolt Lab")
+    end
+    local submitting=true
+    ok,M.experiment,reason=pcall(ns.simulations.compare,ns.simulations,pair.baseline,pair.alternative,
+        experiment.iterations,experiment.seed,function(status,result,progress,errorText)
+            display(status,result,progress,errorText,submitting and status=="complete")
+        end)
+    submitting=false
+    if not ok or not M.experiment then
+        display("failed",nil,0,ok and reason or M.experiment)
+        M.experiment=nil
+    elseif M.experiment.active then
+        panel.experimentButton:SetText(tr("Cancelar","Cancel"))
+        display("queued",nil,0)
+    end
+end
 local function create(refresh)
     local p=CreateFrame("Frame","GearForgeMainWindow",UIParent,"BackdropTemplate")
+    p:SetScript("OnHide",stopExperiment)
     p:SetSize(840,550);p:SetPoint("CENTER");p:SetFrameStrata("DIALOG")
     p:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=16})
     p:SetBackdropColor(.055,.085,.075,.99);p:EnableMouse(true);p:SetMovable(true);p:RegisterForDrag("LeftButton")
     p:SetScript("OnDragStart",p.StartMoving);p:SetScript("OnDragStop",p.StopMovingOrSizing)
     local close=CreateFrame("Button",nil,p,"UIPanelCloseButton");close:SetPoint("TOPRIGHT",-3,-3)
-    local title=label(p,"GameFontNormalLarge",18,-16,600);title:SetText("GearForge | 0.1.18 alpha")
+    local title=label(p,"GameFontNormalLarge",18,-16,600);title:SetText("GearForge | 0.1.19 experimental")
     p.status=label(p,"GameFontHighlightSmall",18,-43,650)
     local update=button(p,tr("Actualizar","Refresh"),705,-40,112,25)
     update:SetScript("OnClick",refresh)
@@ -130,7 +199,9 @@ local function create(refresh)
     for _,c in ipairs(columns) do
         local f=label(p,"GameFontNormalSmall",c[1],-264,66);f:SetJustifyH("RIGHT");f:SetText(c[2])
     end
-    p.note=label(p,"GameFontDisableSmall",400,-497,410)
+    p.experimentButton=button(p,"Frostbolt Lab",680,-497,125,23)
+    p.experimentButton:SetScript("OnClick",runExperiment)
+    p.note=label(p,"GameFontHighlightSmall",400,-491,272)
     p.note:SetText(tr("Cambios de equipo, no DPS de combate. Efectos y restricciones pendientes.","Gear changes, not combat DPS. Effects and restrictions unverified."))
     p.search:SetScript("OnTextChanged",function(self)
         p.searchLabel:SetShown(self:GetText()=="" and not self:HasFocus())
@@ -164,6 +235,12 @@ function M.render()
     p.prev:SetEnabled(M.page>1);p.next:SetEnabled(M.page<pages)
     p.page:SetText(string.format("%d / %d  ·  %d %s",M.page,pages,#rows,tr("opciones","options")))
     local r=M.selected
+    if M.experimentSelection~=r then
+        stopExperiment()
+        M.experimentSelection=r
+        p.experimentButton:SetText("Frostbolt Lab")
+        p.note:SetText(tr("Frostbolt: 30 s, objetivo 63. No es DPS total.","Frostbolt: 30 s, level 63 target. Not total DPS."))
+    end
     p.current:SetText(tr("Actual: ","Current: ")..(r and itemNames(r.current) or "—"))
     p.candidate:SetText(tr("Alternativa: ","Alternative: ")..(r and itemNames(r.candidate) or "—"))
     for j=1,2 do setIcon(p.currentIcons[j],r and r.current[j]);setIcon(p.candidateIcons[j],r and r.candidate[j]) end
@@ -212,6 +289,7 @@ function M.show(snapshot,refresh)
     local p=M.panel or create(refresh)
     local dual=false
     if type(CanDualWield)=="function" then local ok,v=pcall(CanDualWield);dual=ok and v==true end
+    M.snapshot=snapshot
     M.rows=ns.GearOptions.build(snapshot,dual);M.page=1;M.selected=nil
     local c=snapshot.character
     p.status:SetText((c.name or "").." · "..c.class.." · "..tr("Nivel ","Level ")..c.level.."  |  "..#snapshot.bags.." "..tr("entradas en bolsas","bag entries"))

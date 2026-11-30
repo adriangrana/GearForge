@@ -94,6 +94,7 @@ function M.new(options)
         end
         if cache[key] then
             sequence=sequence+1;cache[key].used=sequence
+            handle.cacheHit=true
             notify(handle,"complete",cache[key].result,1)
             return handle
         end
