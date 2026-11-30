@@ -1,5 +1,13 @@
 # Validation Report
 
+## Latest: Native Frost Chill and Buff Control
+
+- WoWSims v1.0.19: `Mage.AddRaidBuffs` unconditionally sets `ArcaneIntellect`; `Raid.GetRaidBuffs` augments the requested table with member contributions before resolving buffs, and the engine applies spell `10157` as a permanent raid aura. Arcane Brilliance `23028` is a separate spellbook row with the same +31 intellect; it is not another automatic contribution. UI preset raid, party and individual defaults are not imported by the capture bridge. On this CLI, explicit `arcaneIntellect=false` and `true` both gave a Mage +31 intellect, +465 mana and +0.521 percentage points of spell crit; without a Mage, the DPS Priest received the change only with `true`.
+- Lua policy `none` gave 133 intellect, 2,928 mana and 2.4344% crit for the baseline neck; `self` with learned `10157` gave 164 intellect, 3,393 mana and 2.9552% crit. The mana and rounded crit change match the CLI trace. The crit dependency uses `CritPerIntMaxLevel` (0.0168 points per intellect for Mage), not base dodge. The equal external Brilliance does not stack.
+- Scoped APL: Cone at five reacted Winter's Chill stacks, else rank-10 Frostbolt. Human Mage 60 vs. target 63, 10 yards, 100 ms reaction; Improved Frostbolt rank 5, Winter's Chill ranks 4 and 5, necks `22403` and `18814`, 30/60/120/300 s, 1,000 trials per engine and case, seed `12345`. Lua advances trial seeds separately from combat rolls to avoid consecutive overlapping windows. First 30 s baseline: Lua 133.231 DPS vs. WoWSims 134.918; Frostbolt crits 0.279 vs. 0.334, compared with 0.162 before the seed change.
+- Across 16 cases, Lua minus WoWSims: total DPS -1.688 to -0.096; Frostbolt DPS -0.967 to -0.104, casts +0.002 to +0.032, crits -0.233 to -0.049, mana spent +0.52 to +8.32; Cone DPS -0.934 to +0.292, casts -0.016 to -0.002, crits -0.007 to +0.002, mana spent -8.88 to -1.11. Counts and costs are per encounter; CLI damage includes crit damage. The remaining Frostbolt crit difference is unresolved; this is not the full-policy matrix or a certification.
+- `GEARFORGE_WOWSIMCLI=.gearforge/wowsim-cli/wowsimcli.exe python -B -m unittest discover -s tests -v`: 47 passed. `python -B scripts/test_lua.py`: 22 passed and all addon modules compiled on Lua 5.1. `python -B -m scripts.generate_spell_mechanics .gearforge/forever-933a712647a31ac12184a430ad664a904ec385f6/sim/core/spelldata/spells_auto_gen.go --check` and `python -B scripts/package.py` passed. No live-client check.
+
 ## Executed Baseline
 
 Windows, Python terminal interpreter C:/Users/adria/miniconda3/python.exe (reported 3.14.7), Lupa 2.6 explicitly importing lupa.lua51; runtime reports Lua 5.1.
