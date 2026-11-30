@@ -23,3 +23,8 @@ v0.1.2-alpha: player screenshots confirm the Mage weapon comparison, status and 
 
 
 Companion preview live screenshot confirms automatic SavedVariables discovery and comparison for the tested character. P1 leveling research: upstream Frostbolt combat code registers only trainer rank 10 and book rank 11, and core fixes character level at 60. v0.1.3 captures actual learned Frostbolt ranks and effective player stats to support a separately validated leveling model. No simulated DPS yet.
+
+
+## Universal scope correction
+
+The Mage is a validation fixture, not a product constraint. Generic spellbook capture and a configurable UI preview supersede the spell-specific engine plan. Neither lower-level nor max-level combat simulation is certified. Companion v0.1.4 UI is a draft configuration and static-results view, not an executable simulation. See SIMULATION_ARCHITECTURE.md.

@@ -53,3 +53,7 @@ Use the actual client directory containing both WTF and Interface, not the AddOn
 ## Combat diagnostics (0.1.3-alpha)
 
 Type `/gearforge spells` out of combat to display Frostbolt learned ranks, client-reported cast times, mana costs, descriptions and current character combat stats, when available. The optional `combat` field in the existing schema v2 is saved automatically. This is data acquisition, not a DPS simulator. Rank IDs follow the upstream Forever spell list. Unknown client API values remain unknown. Validate on a real client before using the data for any combat calculation.
+
+## Universal scope and UI preview (0.1.4-alpha)
+
+The local companion has character overview, gear selection, encounter configuration and results views. It saves only encounter preferences in browser memory and exports a local draft JSON on request; simulation execution is disabled until a validated engine is available. Candidate selection is not a guarantee of equip legality. Update the addon and type /gearforge spellbook to test dynamic C_SpellBook capture across classes. The optional schema v2 spellbook field preserves spell IDs, resource costs and available combat stats; pet spells, hidden ranks and flyouts are not yet guaranteed. No DPS is fabricated. See docs/SIMULATION_ARCHITECTURE.md.

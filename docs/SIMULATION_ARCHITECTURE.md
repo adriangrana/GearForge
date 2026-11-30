@@ -1,0 +1,13 @@
+# Universal simulator requirements
+
+All playable Forever classes, races, levels 1–60, roles, valid builds, learned abilities and gear slots. No character-specific hardcoding or translated tooltip parsing. No CierzoAI. This is target scope, not current coverage.
+
+- Capture: versioned snapshots with item instances, trait IDs, spell IDs, resources, player stats; extend to pets, professions, buffs, weapon skill and hidden ranks. Explicit missing-data status.
+- Game data: build-versioned, reproducible import of permitted upstream game data for spells, items, enchants, sets and effects. Pin upstream revision and record provenance.
+- Engine: assess WoWSims Forever reuse for validated scenarios; extend level-aware mechanics instead of duplicating one engine per ability. Shared event timeline, resource model, damage/healing/mitigation, cooldowns, procs and rotations, with class-specific mechanics implemented as modules. Upstream currently fixes level 60; no lower-level prediction until validated.
+- Gear search: candidate generation with legal slots, class, level, weapon proficiency, unique restrictions, paired slots and two-handed exclusions; baseline and alternatives share identical encounter inputs, rotation and random seeds. Limit combinatorial explosion with staged evaluation; do not imply exhaustive search if pruned.
+- UI: character overview, Quick Sim, Top Gear, encounter profiles, configurable goals by role, candidate selection, progress, cancellation, result ranking with deltas, uncertainty and assumptions. The preview must not show mock DPS or run fake simulations.
+- Validation: unit and regression tests, parity against upstream for supported level-60 scenarios, real-client evidence for lower levels, explicit coverage matrix across every class/role/level and unsupported-effects gating. Never silently approximate unknown mechanics.
+- Release: real client testing, automatic packaging and review for CurseForge. No public exposure of local character data by default.
+
+Current: read-only addon and companion, static Mage weapon comparisons, generic spellbook capture pending client validation. No universal simulator yet.

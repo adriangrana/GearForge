@@ -136,11 +136,11 @@ function GF.capture()
     end
     local talents, talentStatus = captureTalents()
     local snapshot = {
-        schemaVersion=2, addonVersion="0.1.3-alpha", capturedAt=time(),
+        schemaVersion=2, addonVersion="0.1.4-alpha", capturedAt=time(),
         client={version=version,build=build,interface=interface,locale=GetLocale()},
         character={name=UnitName("player"), realm=GetRealmName(), class=class, race=race, level=UnitLevel("player")},
         equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, warnings=warnings,
-        combat=ns.Spells.capture()
+        spellbook=ns.Spellbook.capture(), combat=ns.Spells.capture()
     }
     GearForgeDB = { schemaVersion=2, snapshotJSON=json(snapshot) }
     return snapshot, GearForgeDB.snapshotJSON
@@ -170,7 +170,7 @@ local function show(mode)
         p:SetScript("OnDragStop", p.StopMovingOrSizing)
         local title = p:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
         title:SetPoint("TOPLEFT",16,-15)
-        title:SetText("GearForge | 0.1.3 alpha")
+        title:SetText("GearForge | 0.1.4 alpha")
         local close = CreateFrame("Button",nil,p,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT",-2,-2)
         local status = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -194,7 +194,12 @@ local function show(mode)
     GF.status:SetText(string.format("%s %s | Level %d | Equipped: %d | Bags: %d | Talents: %s",
         snapshot.character.race or "",snapshot.character.class or "",snapshot.character.level,#snapshot.equipped,#snapshot.bags,snapshot.talentStatus))
     GF.panel:Show()
-    if mode == "spells" then
+    if mode == "spellbook" then
+        GF.hint:SetText("/gearforge export | General spellbook diagnostics")
+        GF.edit:SetText(ns.Spellbook.format(snapshot.spellbook))
+        GF.edit:ClearFocus()
+        GF.edit:SetCursorPosition(0)
+    elseif mode == "spells" then
         GF.hint:SetText("/gearforge export | Combat diagnostics, no DPS yet")
         GF.edit:SetText(ns.Spells.format(snapshot.combat))
         GF.edit:ClearFocus()
@@ -240,6 +245,7 @@ SlashCmdList.GEARFORGE = function(msg)
     if msg == "status" then
         local s = refresh()
         if s then print("GearForge: " .. #s.equipped .. " equipped, " .. #s.bags .. " bag entries; talents: " .. s.talentStatus) end
+    elseif msg == "spellbook" then show("spellbook")
     elseif msg == "spells" then show("spells")
     elseif msg == "export" then show("export")
     else show("compare") end

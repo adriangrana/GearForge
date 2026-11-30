@@ -1,45 +1,62 @@
 <!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GearForge</title>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GearForge</title>
 <style>
-:root{color-scheme:dark;--bg:#151d19;--panel:#202b25;--line:#34443b;--mint:#a4d5bb;--text:#e6eee8;--muted:#a2b0a7}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:32px 22px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}h1{font-size:32px;margin:0;color:var(--mint)}h2{font-size:19px;margin:0 0 15px}p{line-height:1.55}small,.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:20px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:12px}.metric{background:#18231d;padding:16px;border-radius:8px}.metric strong{display:block;font-size:24px;margin-top:6px}select{background:#202b25;color:var(--text);padding:9px;border:1px solid var(--line);border-radius:7px;max-width:100%}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line)}th:not(:first-child),td:not(:first-child){text-align:right;white-space:nowrap}.tablewrap{overflow:auto}.positive{color:#9bdbb4}.negative{color:#f2a4a4}.notice{color:#e6ca90}button{background:var(--mint);color:#16241c;border:0;border-radius:7px;padding:9px 14px;cursor:pointer}#status{max-width:100%}
-</style></head>
-<body><main><header><div><small>LOCAL WORKSPACE / WORLD OF WARCRAFT: FOREVER</small><h1>GearForge</h1><p class="muted">Character equipment and stat comparison</p></div><button id="refresh">Refresh now</button></header>
-<p id="status" class="muted" role="status">Waiting for saved character data...</p>
-<section id="content" hidden><div class="panel"><label for="character">Character </label><select id="character"></select><h2 id="name" style="margin-top:18px"></h2><div id="metrics" class="grid"></div><p id="saved" class="muted"></p></div>
-<div class="panel"><h2>Weapon comparison</h2><p id="warning" class="notice"></p><div class="tablewrap"><table id="comparison"></table></div></div>
-<div class="panel"><h2>Equipped items</h2><div class="tablewrap"><table id="equipment"></table></div></div></section></main>
+:root{color-scheme:dark;--bg:#141b17;--panel:#1d2822;--line:#35453b;--mint:#a4d5bb;--text:#e6eee8;--muted:#a5b3aa;--warn:#e5c28b}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}button,input,select{font:inherit}button,select,input{border:1px solid var(--line);border-radius:7px;background:#18231d;color:var(--text);padding:10px 12px}button{cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}button.primary{background:var(--mint);color:#14241b;font-weight:650}button.active{background:#30463a;color:var(--mint)}.shell{display:grid;grid-template-columns:215px minmax(0,1fr);min-height:100vh}aside{padding:24px 16px;border-right:1px solid var(--line);background:#19221d}aside h1{color:var(--mint);font-size:24px;margin:0}aside nav{display:grid;gap:8px;margin:32px 0}nav button{text-align:left}main{padding:30px;max-width:1500px;width:100%;margin:auto}header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}h2{font-size:25px;margin:0 0 8px}h3{margin:0 0 12px;font-size:17px}p{line-height:1.5}small,.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin:18px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}.metric{background:#18231d;padding:16px;border-radius:8px}.metric strong{display:block;font-size:24px;margin-top:6px}.formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}.field{display:grid;gap:7px}.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:12px 8px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--muted);font-weight:550}td.num,th.num{text-align:right;white-space:nowrap}.positive{color:#a4d5bb}.negative{color:#f0a5a5}.notice{color:var(--warn)}.empty{text-align:center;padding:40px 14px}.empty h3{font-size:19px}.smallbtn{font-size:13px;padding:7px 9px}input[type=checkbox]{accent-color:var(--mint);width:18px;height:18px}.hidden,[hidden]{display:none!important}label{color:var(--muted)}@media(max-width:760px){.shell{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line);padding:15px}aside nav{display:flex;flex-wrap:wrap;margin:15px 0 0}main{padding:16px}}
+</style></head><body><div class="shell"><aside><h1>GearForge</h1><small>WoW Forever · Alpha</small><nav aria-label="Navegación"><button data-page="overview" class="active">Personaje</button><button data-page="gear">Top Gear</button><button data-page="quick">Quick Sim</button><button data-page="results">Resultados</button></nav><small>Privado · Solo lectura · Local</small></aside><main>
+<header><div><small>GEARFORGE / SIMULATION WORKSPACE</small><h2 id="heading">Personaje</h2></div><div class="actions"><select id="character" aria-label="Personaje"></select><button id="refresh">Actualizar</button></div></header>
+<p id="status" class="muted" role="status">Buscando personajes guardados…</p>
+<div id="workspace" hidden>
+<section id="overview"><div class="panel"><h3 id="name"></h3><div class="grid" id="metrics"></div><p id="saved" class="muted"></p></div><div class="panel"><h3>Equipamiento actual</h3><div class="tablewrap"><table id="equipment"></table></div></div></section>
+<section id="gear" hidden><div class="panel"><h3>Selecciona las alternativas</h3><p class="muted">El equipo actual es la referencia. Selecciona objetos de las bolsas para preparar la búsqueda. La compatibilidad completa se validará en el motor.</p><div class="actions"><button id="all" class="smallbtn">Seleccionar todos</button><button id="none" class="smallbtn">Limpiar</button><span id="count" class="muted"></span></div><div class="tablewrap"><table id="candidates"></table></div></div><div id="gear-config"></div></section>
+<section id="quick" hidden><div class="panel"><h3>Simulación individual</h3><p class="muted">Utiliza el equipamiento actual como referencia del combate.</p></div><div id="quick-config"></div></section>
+<section id="results" hidden><div class="panel"><h3>Resultados de simulación</h3><div class="empty"><h3>Motor pendiente de validación</h3><p class="muted">No hay resultados de DPS, HPS ni mitigación calculados. La simulación no se puede ejecutar aún.</p><button data-page="gear">Configurar Top Gear</button></div></div><div class="panel"><h3>Comparación estática disponible</h3><p class="notice" id="warning"></p><div class="tablewrap"><table id="comparison"></table></div></div></section>
+<template id="config"><div class="panel"><h3>Configurar combate</h3><div class="formgrid"><label class="field">Objetivo<select data-key="role"><option value="dps">Daño (DPS)</option><option value="healer">Sanación (HPS)</option><option value="tank">Tanque / mitigación</option></select></label><label class="field">Escenario<select data-key="scenario"><option value="leveling">Leveo</option><option value="dungeon">Mazmorra</option><option value="raid">Banda</option><option value="custom">Personalizado</option></select></label><label class="field">Duración (s)<input data-key="duration" type="number" min="1" max="3600" value="60"></label><label class="field">Nivel del objetivo<input data-key="targetLevel" type="number" min="1" max="63" value="46"></label><label class="field">Número de objetivos<input data-key="targets" type="number" min="1" max="40" value="1"></label><label class="field">Iteraciones<select data-key="iterations"><option>1000</option><option selected>10000</option><option>50000</option></select></label></div><p class="notice">Configuración preliminar: el motor todavía no está conectado.</p><div class="actions"><button type="button" disabled class="primary">Simular</button><button type="button" data-export>Guardar configuración JSON</button></div><p class="muted" data-feedback role="status"></p></div></template>
+</div></main></div>
 <script>
-const $=id=>document.getElementById(id);
-let records=[], busy=false;
-function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
-function row(table,values,header=false){const r=el('tr');for(const value of values){let cell=el(header?'th':'td',typeof value==='object'?value.text:value,typeof value==='object'?value.cls:null);r.append(cell);}table.append(r);}
+const $=id=>document.getElementById(id), pages=['overview','gear','quick','results'];
+const titles={overview:'Personaje',gear:'Top Gear',quick:'Quick Sim',results:'Resultados'};
+let records=[],busy=false,identity=null,selected=new Set(),page='overview',settings={role:'dps',scenario:'leveling',duration:60,targetLevel:46,targets:1,iterations:10000};
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
+function row(t,values,head=false){const tr=el('tr');for(const v of values){const cell=el(head?'th':'td');if(v instanceof Node)cell.append(v);else if(v&&typeof v==='object'){cell.textContent=v.text;cell.className=v.cls||''}else cell.textContent=v;tr.append(cell)}t.append(tr)}
+function rec(){return records.find(r=>r.id===$('character').value)||records[0]}
+function key(i){return [i.bag,i.slot,i.itemString||i.id].join(':')}
+function candidates(s){return s.bags.filter(i=>i.equippable===true&&!['INVTYPE_BODY','INVTYPE_TABARD','INVTYPE_BAG','INVTYPE_NON_EQUIP_IGNORE'].includes(i.equipLoc)&&!(i.classId===2&&i.subclassId===20)&&typeof i.minLevel==='number'&&i.minLevel<=s.character.level)}
+function selectPage(p){page=p;for(const x of pages)$(x).hidden=x!==p;$('heading').textContent=titles[p];document.querySelectorAll('nav [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===p))}
+document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>selectPage(b.dataset.page)));
+for(const mode of ['gear','quick']){
+ const root=$(mode+'-config');root.append($('config').content.cloneNode(true));
+ root.querySelectorAll('[data-key]').forEach(input=>input.addEventListener('change',()=>{settings[input.dataset.key]=input.tagName==='INPUT'||input.dataset.key==='iterations'?Number(input.value):input.value;syncForm()}));
+ root.querySelector('[data-export]').addEventListener('click',()=>exportDraft(mode,root));
+}
+function syncForm(){document.querySelectorAll('[data-key]').forEach(i=>{i.value=settings[i.dataset.key]})}
+function exportDraft(mode,root){
+ const r=rec(),feedback=root.querySelector('[data-feedback]');if(!r)return;
+ for(const [k,min,max] of [['duration',1,3600],['targetLevel',1,63],['targets',1,40],['iterations',1,50000]])if(!Number.isInteger(settings[k])||settings[k]<min||settings[k]>max){feedback.textContent='Revisa los valores de la configuración.';return}
+ const payload={schemaVersion:1,status:'draft_not_executable',mode:mode==='gear'?'top_gear':'quick_sim',encounter:{...settings},character:{class:r.snapshot.character.class,race:r.snapshot.character.race,level:r.snapshot.character.level},capturedAt:r.snapshot.capturedAt,equipped:r.snapshot.equipped,candidates:mode==='gear'?candidates(r.snapshot).filter(i=>selected.has(key(i))):[],talents:r.snapshot.talents};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='gearforge-draft.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);feedback.textContent='Configuración exportada. No se ha ejecutado ninguna simulación.';
+}
 function render(){
- const record=records.find(r=>r.id===$('character').value)||records[0];
- if(!record){$('content').hidden=true;return;}
- $('content').hidden=false;const s=record.snapshot,c=s.character,cmp=record.comparison;
- $('name').textContent=(c.name||'Character')+' — '+c.class+' · Level '+c.level;
- $('saved').textContent='Last disk save: '+new Date(record.savedAt*1000).toLocaleString()+' · /reload or logout writes fresh data.';
+ const r=rec();$('workspace').hidden=!r;if(!r)return;
+ const s=r.snapshot,c=s.character,cmp=r.comparison,id=JSON.stringify([c.name,c.realm,c.class]);
+ const list=candidates(s),valid=new Set(list.map(key));
+ if(identity!==id){identity=id;selected=new Set(valid);settings.targetLevel=c.level;syncForm()}else selected=new Set([...selected].filter(k=>valid.has(k)));
+ $('name').textContent=(c.name||'Personaje')+' · '+c.class+' · Nivel '+c.level;
+ $('saved').textContent='Último guardado: '+new Date(r.savedAt*1000).toLocaleString()+' · /reload o cerrar sesión actualiza los datos.';
  $('metrics').replaceChildren();
- for(const [label,val] of [['Equipped',s.equipped.length],['Bag entries',s.bags.length],['Talent points',s.talents.reduce((n,t)=>n+(Number(t.rank)||0),0)],['Client',s.client?.version||'Unknown']]){
- const m=el('div',undefined,'metric');m.append(el('small',label),el('strong',val));$('metrics').append(m);}
- $('warning').textContent=cmp.warning;
- const t=$('comparison');t.replaceChildren();const keys=Object.keys(cmp.labels||{}).filter(k=>cmp.rows.some(r=>r.stats[k]!==0||r.delta[k]!==0));
- row(t,['Combination',...keys.map(k=>cmp.labels[k])],true);
- for(const r of cmp.rows){row(t,[(r.baseline?'Current: ':'')+r.name,...keys.map(k=>({text:r.stats[k]+' ('+(r.delta[k]>0?'+':'')+r.delta[k]+')',cls:r.delta[k]>0?'positive':r.delta[k]<0?'negative':''}))]);}
- const e=$('equipment');e.replaceChildren();row(e,['Item','Slot','Item level','Spell power','Intellect'],true);
- for(const i of s.equipped){row(e,[i.name||i.id,i.equipLoc||i.slot,i.itemLevel??'—',i.stats?.ITEM_MOD_SPELL_POWER_SHORT??0,i.stats?.ITEM_MOD_INTELLECT_SHORT??0]);}
+ for(const [label,value] of [['Equipados',s.equipped.length],['Objetos en bolsas',s.bags.length],['Talentos',s.talents.reduce((n,t)=>n+(Number(t.rank)||0),0)],['Hechizos capturados',s.spellbook?.count??'—']]){const m=el('div',undefined,'metric');m.append(el('small',label),el('strong',value));$('metrics').append(m)}
+ const eq=$('equipment');eq.replaceChildren();row(eq,['Objeto','Ranura','Nivel objeto','Poder hechizos','Intelecto'],true);
+ for(const i of s.equipped)row(eq,[i.name||i.id,i.equipLoc||i.slot,i.itemLevel??'—',i.stats?.ITEM_MOD_SPELL_POWER_SHORT??'—',i.stats?.ITEM_MOD_INTELLECT_SHORT??'—']);
+ const t=$('candidates');t.replaceChildren();row(t,['Incluir','Objeto','Tipo','Nivel objeto','Nivel requerido'],true);
+ for(const i of list){const cb=el('input');cb.type='checkbox';cb.checked=selected.has(key(i));cb.setAttribute('aria-label','Incluir '+(i.name||i.id));cb.addEventListener('change',()=>{if(cb.checked)selected.add(key(i));else selected.delete(key(i));updateCount()});row(t,[cb,i.name||i.id,i.equipLoc,i.itemLevel??'—',i.minLevel])}
+ if(!list.length)row(t,['—','No hay alternativas detectadas','—','—','—']);
+ updateCount();$('warning').textContent=cmp.warning;
+ const ct=$('comparison');ct.replaceChildren();const keys=Object.keys(cmp.labels||{}).filter(k=>cmp.rows.some(r=>r.stats[k]!==0||r.delta[k]!==0));row(ct,['Combinación',...keys.map(k=>cmp.labels[k])],true);
+ for(const r of cmp.rows)row(ct,[(r.baseline?'Actual: ':'')+r.name,...keys.map(k=>({text:r.stats[k]+' ('+(r.delta[k]>0?'+':'')+r.delta[k]+')',cls:r.delta[k]>0?'positive':r.delta[k]<0?'negative':''}))]);
+ selectPage(page)
 }
-async function refresh(){
- if(busy)return;busy=true;
- try{const resp=await fetch('/api/snapshots',{cache:'no-store'});if(!resp.ok)throw Error('HTTP '+resp.status);const data=await resp.json();
- const old=records.find(r=>r.id===$('character').value)?.snapshot.character;
- records=data.characters;$('character').replaceChildren();
- for(const r of records){const c=r.snapshot.character;const o=el('option',(c.name||'Character')+' · '+c.class+' · '+c.level);o.value=r.id;if(old&&old.name===c.name&&old.realm===c.realm&&old.class===c.class)o.selected=true;$('character').append(o);}
- $('status').textContent=(records.length?records.length+' saved character(s) · '+data.mode:'No saved data yet. Log into WoW and type /reload.')+(data.errors.length?' · '+data.errors.join('; '):'');
- render();
- }catch(e){$('status').textContent='Refresh failed: '+e.message+' — any visible data may be stale.';}finally{busy=false;}
-}
-$('character').addEventListener('change',render);$('refresh').addEventListener('click',refresh);refresh();setInterval(refresh,5000);
+function updateCount(){$('count').textContent=selected.size+' alternativas seleccionadas'}
+$('all').addEventListener('click',()=>{if(rec()){selected=new Set(candidates(rec().snapshot).map(key));render()}});
+$('none').addEventListener('click',()=>{selected.clear();render()});
+async function refresh(){if(busy)return;busy=true;try{const resp=await fetch('/api/snapshots',{cache:'no-store'});if(!resp.ok)throw Error('HTTP '+resp.status);const d=await resp.json();const old=rec()?.snapshot.character;records=d.characters;$('character').replaceChildren();for(const r of records){const c=r.snapshot.character,o=el('option',(c.name||'Personaje')+' · '+c.class+' · '+c.level);o.value=r.id;if(old&&old.name===c.name&&old.realm===c.realm&&old.class===c.class)o.selected=true;$('character').append(o)}$('status').textContent=(records.length?records.length+' personaje(s) guardado(s) · '+d.mode:'Sin datos. Entra en WoW y ejecuta /reload.')+(d.errors.length?' · '+d.errors.join('; '):'');render()}catch(e){$('status').textContent='Error de actualización: '+e.message+' · Los datos visibles pueden estar desactualizados.'}finally{busy=false}}
+$('character').addEventListener('change',render);$('refresh').addEventListener('click',refresh);syncForm();refresh();setInterval(refresh,5000);
 </script></body></html>
