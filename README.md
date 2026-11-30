@@ -89,3 +89,7 @@ The standalone addon now includes a pure Lua experimental discrete-event kernel.
 ### 0.1.10-alpha
 
 `/gearforge model` shows raw direct magical damage components for matching learned spells, using the bundled versioned 511-record subset. It is not a rotation simulation or a DPS prediction. See docs/GAME_DATA.md. Run `lua tests/test_spell_model.lua` for regression checks.
+
+### 0.1.11-alpha: opt-in native tooltip benchmark
+
+Use `/gearforge preview SPELL_ID` with a supported learned cast-time direct magical damage spell from `/gearforge model`. Hover a different single-slot armor item. GearForge reads live spell power and cast time, compares the generic spell-power difference, and shows the idealized direct-only DPS (raw expected damage / fixed cast cadence), absolute and percentage change. No overall performance verdict. This deliberately excludes crits, misses, resource constraints, other stat changes, buffs/talent modifiers not present in the input, rotations and effects. Weapon pairs, rings, trinkets and unsupported instant/short casts are excluded for now. `/gearforge preview off` disables it; reload also clears the opt-in. Client hook needs validation. No automatic equip or cast actions. Run `lua tests/test_direct_preview.lua`.

@@ -137,7 +137,7 @@ function GF.capture()
     end
     local talents, talentStatus, talentReason = captureTalents()
     local snapshot = {
-        schemaVersion=2, addonVersion="0.1.10-alpha", capturedAt=time(),
+        schemaVersion=2, addonVersion="0.1.11-alpha", capturedAt=time(),
         client={version=version,build=build,interface=interface,locale=GetLocale()},
         character={name=UnitName("player"), realm=GetRealmName(), class=class, race=race, level=UnitLevel("player")},
         equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, talentReason=talentReason, warnings=warnings,
@@ -186,7 +186,7 @@ local function show(mode)
         p:SetScript("OnDragStop", p.StopMovingOrSizing)
         local title = p:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
         title:SetPoint("TOPLEFT",16,-15)
-        title:SetText("GearForge | 0.1.10 alpha")
+        title:SetText("GearForge | 0.1.11 alpha")
         local close = CreateFrame("Button",nil,p,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT",-2,-2)
         local status = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -275,7 +275,17 @@ SLASH_GEARFORGE1 = "/gearforge"
 SLASH_GEARFORGE2 = "/gearforgesim"
 SlashCmdList.GEARFORGE = function(msg)
     if InCombatLockdown() then print("GearForge: available out of combat."); return end
-    if msg == "status" then
+    local previewId=msg:match("^preview%s+(%d+)$")
+    if previewId then
+        local s=refresh()
+        if s then
+            local ok,reason=ns.PreviewTooltip.select(s,tonumber(previewId))
+            print("GearForge: "..(ok and ("Direct benchmark enabled: "..reason) or reason))
+        end
+    elseif msg == "preview off" then
+        ns.PreviewTooltip.disable()
+        print("GearForge: direct benchmark disabled.")
+    elseif msg == "status" then
         local s = refresh()
         if s then print("GearForge: " .. #s.equipped .. " equipped, " .. #s.bags .. " bag entries; talents: " .. s.talentStatus .. " (" .. #s.talents .. " entries)" .. (s.talentReason and "; " .. s.talentReason or "")) end
     elseif msg == "model" then show("model")

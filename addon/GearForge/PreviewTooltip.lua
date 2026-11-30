@@ -1,0 +1,98 @@
+-- Read-only live item tooltip, opt-in and explicit single-spell scope.
+local _,ns=...
+local M={installed=false}
+ns.PreviewTooltip=M
+local es=GetLocale()=="esES" or GetLocale()=="esMX"
+local function tr(a,b) return es and a or b end
+local function safe(fn,...)
+    if type(fn)~="function" then return nil end
+    local ok,a,b,c,d,e,f,g,h,i=pcall(fn,...)
+    if ok then return a,b,c,d,e,f,g,h,i end
+end
+local function payload(v)
+    if type(v)~="string" or (issecretvalue and issecretvalue(v)) then return nil end
+    return v:match("item:[%-%d:]+")
+end
+local function number(v)
+    if issecretvalue and issecretvalue(v) then return nil end
+    if type(v)=="number" and v==v and v~=math.huge and v~=-math.huge then return v end
+end
+function M.select(snapshot,id)
+    local selected
+    for _,row in ipairs(ns.SpellModel.known(snapshot)) do
+        if row.id==id then selected=row;break end
+    end
+    if not selected or selected.spellPowerCoefficient<=0 or selected.attackPowerCoefficient~=0 or
+       not number(selected.castMs) or selected.castMs<1500 then
+        return false,tr("Hechizo no compatible con esta prueba.","Spell not supported by this benchmark.")
+    end
+    if not M.install() then return false,tr("API de tooltip no disponible.","Tooltip API unavailable.") end
+    M.spell=selected
+    return true,selected.name
+end
+function M.disable() M.spell=nil end
+local function append(tooltip)
+    if tooltip~=GameTooltip or not M.spell or InCombatLockdown() then return end
+    -- Avoid duplicate lines if tooltip processors run more than once.
+    local name=tooltip:GetName()
+    if name and tooltip.NumLines then
+        for i=1,tooltip:NumLines() do
+            local line=_G[name.."TextLeft"..i]
+            local text=line and line:GetText()
+            if type(text)=="string" and not (issecretvalue and issecretvalue(text)) and text:find("GearForge |",1,true) then return end
+        end
+    end
+    local _,link=safe(tooltip.GetItem,tooltip)
+    local item=payload(link)
+    if not item then return end
+    local info=(C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local itemName,_,_,_,minLevel,_,_,_,loc=safe(info,item)
+    local slot=ns.DirectPreview.slots[loc]
+    local level=number(UnitLevel("player"))
+    if not itemName or not slot or not level or not number(minLevel) or minLevel>level then return end
+    local old=payload(safe(GetInventoryItemLink,"player",slot))
+    if not old or old==item then return end
+    local statsFn=(C_Item and C_Item.GetItemStats) or GetItemStats
+    local delta=ns.DirectPreview.powerDelta(safe(statsFn,old),safe(statsFn,item))
+    if delta==nil then return end
+    -- Recheck learned spell and current cadence before reading current power.
+    local spell=M.spell
+    local known=safe(IsPlayerSpell,spell.id)
+    if known==nil then known=safe(IsSpellKnown,spell.id) end
+    if known~=true then return end
+    local detail=C_Spell and safe(C_Spell.GetSpellInfo,spell.id)
+    local cast=type(detail)=="table" and number(detail.castTime)
+    local power=number(safe(GetSpellBonusDamage,spell.school))
+    if not cast or not power then return end
+    local r=ns.DirectPreview.compare(spell.id,level,power,0,delta,cast)
+    if not r then return end
+    tooltip:AddLine(" ")
+    tooltip:AddLine("GearForge | "..tr("Prueba de daño directo","Direct damage benchmark"),1,.82,.35)
+    tooltip:AddLine(spell.name.." | "..tr("Solo poder con hechizos","Spell power only"),.85,.85,.85)
+    tooltip:AddDoubleLine(tr("DPS directo actual","Current direct DPS"),string.format("%.2f",r.baseline),.8,.8,.8,1,1,1)
+    tooltip:AddDoubleLine(tr("DPS directo alternativo","Alternative direct DPS"),string.format("%.2f",r.alternative),.8,.8,.8,1,1,1)
+    local red,green,blue=.8,.8,.8
+    if r.delta>0.00001 then red,green,blue=.35,1,.45
+    elseif r.delta<-.00001 then red,green,blue=1,.35,.35 end
+    tooltip:AddDoubleLine(tr("Cambio parcial","Partial change"),string.format("%+.2f DPS (%+.2f%%)",r.delta,r.percent),.9,.9,.9,red,green,blue)
+    tooltip:AddLine(tr("Sin críticos, fallos, maná ni otros efectos. No es DPS total.",
+        "No crits, misses, mana or other effects. Not total DPS."),.75,.75,.75,true)
+    tooltip:AddLine(tr("Compatibilidad de equipo no verificada.","Equip legality not verified."),.75,.75,.75,true)
+    tooltip:Show()
+end
+function M.install()
+    if M.installed then return true end
+    local function handler(tooltip)
+        -- Tooltip failure must never interfere with the normal game tooltip.
+        pcall(append,tooltip)
+    end
+    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
+        local ok=pcall(TooltipDataProcessor.AddTooltipPostCall,Enum.TooltipDataType.Item,handler)
+        if ok then M.installed=true;return true end
+    end
+    if GameTooltip and GameTooltip.HookScript then
+        local ok=pcall(GameTooltip.HookScript,GameTooltip,"OnTooltipSetItem",handler)
+        if ok then M.installed=true;return true end
+    end
+    return false
+end
