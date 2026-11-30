@@ -34,6 +34,25 @@ function M.learnedRank(snapshot,rankIds)
     end
     return nil,"rank_not_learned"
 end
+function M.bindRanks(snapshot,policy)
+    local level=type(snapshot)=="table" and type(snapshot.character)=="table" and snapshot.character.level
+    if not finite(level) or level%1~=0 or level<1 or level>60 then return nil,"invalid_level" end
+    if type(policy)~="table" then return nil,"invalid_rank_policy" end
+    local resolved={}
+    for _,entry in ipairs(policy) do
+        local id,reason=M.learnedRank(snapshot,entry.ranks)
+        if id then
+            local raw=ns.DirectSpellData[id]
+            if not raw then return nil,"unsupported_direct_effect",entry.id end
+            if level<raw[2] then return nil,"invalid_level",entry.id end
+            resolved[#resolved+1]={id=entry.id,spellId=id}
+        elseif reason~="rank_not_learned" or not entry.optional then
+            return nil,reason,entry.id
+        end
+    end
+    if #resolved==0 then return nil,"no_learned_actions" end
+    return resolved
+end
 function M.direct(id,level,sp,ap)
     local d=ns.DirectSpellData[id]
     if not d then return nil,"unsupported_direct_effect" end

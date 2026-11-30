@@ -1,5 +1,9 @@
 # Progress
 
+## Native Leveling Foundation (0.1.20-experimental)
+
+Normal item hover compares pinned catalog attributes for supported single slots without enabling the spell benchmark. `/gearforge leveling` shows starter priorities for five caster classes and a bounded Frostbolt trial for Mage when observed stats and learned rank are usable. The trial is partial; it has no race allowlist and uses no level-60 starting stats. `/gearforge lab` opens the separate level-60 validation control.
+
 ## Audit Baseline (2026-11-30)
 
 - Initial HEAD: b469d16146fb1de37955dad1226eb559b3fe0384; clean worktree. Runtime version 0.1.17-alpha, Interface 16001, snapshot schema 2.

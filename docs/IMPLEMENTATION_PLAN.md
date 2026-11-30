@@ -1,5 +1,9 @@
 # Native Simulator Implementation Plan
 
+## Leveling
+
+Keep client-effective stats separate from base stats and alternate equipment projections. Bind sourced rank ladders to the actual spellbook; never compile an action without a mechanic handler. Next evidence gates: level-specific base and conversion rules; supported gear transforms; lower-level client cast, resource and outcome observations. Extend talent handlers and adaptive action policies on the same path. Use the existing WoWSims controls at 60 only.
+
 Acceptance: automatic, standalone, mechanically justified gear comparisons. No synthetic output may be presented as player performance. Final acceptance is not yet met.
 
 | Block | Work / Dependencies | State |

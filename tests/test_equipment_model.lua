@@ -13,12 +13,24 @@ local snapshot={schemaVersion=2,character={class="MAGE",race="Human",level=60},t
     talents={{definitionId=135309,rank=5}},spellbook={status="captured",entries={{id=10181,passive=false}}},equipped={
     neck(22403,61,"equipped",2)},bags={neck(18814,78,"bag",7,0)}}
 local model=ns.EquipmentModel
+local observation=assert(ns.CharacterStats.observe({character={class="ROGUE",race="Troll",level=1},
+    spellbook={attributes={["2"]={base=18,effective=20}},resources={["3"]={maximum=100,current=42}},
+        stats={attackPower=12,spellHitPct=math.huge}}}))
+assert(observation.class=="ROGUE" and observation.level==1 and observation.attributes[2].effective==20)
+assert(observation.resources["3"].current==42 and observation.attackPower==12 and not observation.spellHitPct)
+assert(not ns.CharacterStats.observe({character={class="ROGUE",race="Troll",level=61},spellbook={}}))
 local before,after=assert(model.resolvePair(snapshot,0,7))
 assert(before.stats.stamina==7 and before.stats.intellect==8 and before.stats.spellPower==9 and before.stats.hitRating==10)
 assert(after.stats.stamina==7 and after.stats.intellect==7 and after.stats.spellPower==34 and not after.stats.hitRating)
 assert(before.slots[2].itemString==snapshot.equipped[1].itemString)
 assert(after.slots[2].sourceSlot==7 and after.slots[2].sourceBag==0)
 assert(snapshot.equipped[1].id==22403)
+local hovered=assert(model.hoverDelta(snapshot,snapshot.bags[1].itemString,78))
+assert(hovered.slot==2 and hovered.delta.spellPower==25 and hovered.delta.intellect==-1 and hovered.delta.hitRating==-10)
+assert(hovered.replaced==snapshot.equipped[1].itemString and hovered.status=="static_catalog_delta")
+local _,hoverReason=model.hoverDelta(snapshot,neck(18820,66).itemString,66)
+assert(hoverReason=="unsupported_item_effect")
+assert(not model.hoverDelta(snapshot,"item:18814:99:::::::60::::0",78))
 snapshot.spellbook.entries[2]={id=10157,passive=false}
 local experiment=ns.ExperimentalCompare
 local experimental=assert(experiment.build(snapshot,snapshot.bags[1],2))

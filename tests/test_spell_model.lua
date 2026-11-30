@@ -27,6 +27,16 @@ snapshot.spellbook.entries.higher={id=10180}
 local rank,reason=m.learnedRank(snapshot,frostbolt)
 assert(rank==nil and reason=="uncertain_spell_rank")
 snapshot.spellbook.entries.higher=nil
+local policy={{id="frostbolt",ranks=frostbolt},{id="fireball",ranks={133},optional=true}}
+assert(#assert(m.bindRanks(snapshot,policy))==1)
+snapshot.spellbook.entries.fire={id=133,passive=false}
+local bound=assert(m.bindRanks(snapshot,policy))
+assert(bound[1].spellId==10179 and bound[2].spellId==133)
+snapshot.character.level=1
+local invalid,why=m.bindRanks(snapshot,policy)
+assert(not invalid and why=="invalid_level")
+snapshot.character.level=46
 snapshot.spellbook.status="partial"
 assert(m.learnedRank(snapshot,frostbolt)==nil)
+assert(not m.bindRanks(snapshot,policy))
 print("spell model tests passed")

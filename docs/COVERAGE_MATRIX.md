@@ -20,6 +20,8 @@ Class-independent capture and item-stat UI do not change these statuses. Direct 
 
 ## Components
 
+Leveling components (U): class- and race-independent effective stat inputs; five caster starter priorities with learned rank checks; a bounded Frostbolt experiment from rank 1 onward where inputs are complete; automatic static catalog hover deltas. A synthetic APL integration test verifies ordering, not specialization mechanics. Full profile coverage above is unchanged.
+
 | Component | Evidence | Boundary |
 | --- | --- | --- |
 | Direct spell data | I, U importer | 511 components, 8562 source records; not complete spell mechanics |

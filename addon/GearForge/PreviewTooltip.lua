@@ -24,6 +24,7 @@ local function settings()
 end
 function M.refresh(snapshot)
     M.spell=nil
+    M.snapshot=snapshot
     M.coverage=ns.TalentResolver and ns.TalentResolver.inspect(snapshot) or nil
     M.bags=snapshot.bags or {}
     local row,mode=ns.PreviewProfile.resolve(ns.SpellModel.known(snapshot),settings())
@@ -57,7 +58,7 @@ function M.auto(snapshot)
     return M.refresh(snapshot)
 end
 function M.invalidate()
-    M.spell=nil;M.bags=nil;M.coverage=nil;M.mode=nil
+    M.spell=nil;M.bags=nil;M.coverage=nil;M.mode=nil;M.snapshot=nil
     if ns.simulations then ns.simulations:invalidate() end
 end
 function M.targetOffset()
@@ -79,6 +80,43 @@ function M.performanceStatus()
     return tr("Rendimiento del personaje no calculado: sin perfil validado.",
         "Character performance not calculated: no validated profile.")
 end
+local statLabels={armor={"Armadura","Armor"},stamina={"Aguante","Stamina"},intellect={"Intelecto","Intellect"},
+    spirit={"Espiritu","Spirit"},spellPower={"Poder con hechizos","Spell power"},healingPower={"Sanacion","Healing power"},
+    hitRating={"Indice de golpe","Hit rating"},critRating={"Indice de critico","Crit rating"}}
+local statOrder={"armor","stamina","intellect","spirit","spellPower","healingPower","hitRating","critRating"}
+local function appendCatalog(tooltip,item,itemLevel)
+    if not ns.EquipmentModel or not M.snapshot then return end
+    local result,reason=ns.EquipmentModel.hoverDelta(M.snapshot,item,itemLevel)
+    if not result then
+        tooltip:AddLine("GearForge | "..tr("Comparacion no disponible","Comparison unavailable"),1,.82,.35)
+        if reason=="unsupported_item_effect" then
+            tooltip:AddLine(tr("Efecto o conjunto no compatible.","Unsupported item or set effect."),1,.93,.75,true)
+        end
+        tooltip:Show()
+        return
+    end
+    local idOK,currentId=pcall(GetInventoryItemID,"player",result.slot)
+    local linkOK,currentLink=pcall(GetInventoryItemLink,"player",result.slot)
+    if not idOK or not linkOK then return end
+    local current=payload(currentLink)
+    if current~=result.replaced or (currentLink~=nil and not current)
+        or (current and number(currentId)~=tonumber(current:match("^item:(%d+)")))
+        or (not current and currentId~=nil and number(currentId)~=0) then return end
+    if result.replaced==item then return end
+    tooltip:AddLine("GearForge | "..tr("Atributos del catalogo, no DPS","Catalog stat changes, not DPS"),1,.82,.35)
+    local changed=false
+    for _,key in ipairs(statOrder) do
+        local value=result.delta[key]
+        if value and value~=0 then
+            local label=statLabels[key]
+            tooltip:AddDoubleLine(tr(label[1],label[2]),string.format("%+g",value))
+            changed=true
+        end
+    end
+    if not changed then tooltip:AddLine(tr("Sin cambio de atributos.","No stat changes."),1,.93,.75) end
+    tooltip:Show()
+    return true
+end
 local function append(tooltip)
     if tooltip~=GameTooltip or InCombatLockdown() then return end
     if not M.mode or M.mode=="hook_unavailable" then return end
@@ -95,15 +133,21 @@ local function append(tooltip)
     local item=payload(link)
     if not item then return end
     local info=(C_Item and C_Item.GetItemInfo) or GetItemInfo
-    local itemName,_,_,_,minLevel,_,_,_,loc=safe(info,item)
+    local itemName,_,_,itemLevel,minLevel,_,_,_,loc=safe(info,item)
     local level=number(UnitLevel("player"))
     if not itemName or not loc or loc=="" or not level or not number(minLevel) or minLevel>level then return end
+    local hasCatalog=ns.EquipmentModel and M.snapshot and M.snapshot.character and M.snapshot.character.level==level
+        and type(GetInventoryItemID)=="function" and type(GetInventoryItemLink)=="function"
+    local catalogCompatible=hasCatalog and appendCatalog(tooltip,item,number(itemLevel))
     if not M.spell then
-        tooltip:AddLine("GearForge | "..tr("Cobertura","Coverage"),1,.82,.35)
-        tooltip:AddLine(M.performanceStatus(),1,.93,.75,true)
-        tooltip:Show()
+        if not hasCatalog then
+            tooltip:AddLine("GearForge | "..tr("Cobertura","Coverage"),1,.82,.35)
+            tooltip:AddLine(M.performanceStatus(),1,.93,.75,true)
+            tooltip:Show()
+        end
         return
     end
+    if hasCatalog and not catalogCompatible then return end
     local equipped={}
     if type(GetInventoryItemLink)~="function" or type(GetInventoryItemID)~="function" then return end
     for slot=1,18 do

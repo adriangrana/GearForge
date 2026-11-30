@@ -5,6 +5,7 @@
 - No complete native game profile, Top Gear optimizer, certified class APL, weapon/pet model or effective healing/mitigation model exists. Some sourced talent and item effects now execute in component tests, not complete profiles.
 - The optional diagnostic tooltip chooses a single-spell analytical reference. New settings default to off; explicit existing preferences are preserved. It does not use the new engine modifiers and is not full character DPS. Missing effects, legality and talent interactions prevent trustworthy whole-character recommendations.
 - Full source datasets are not sufficient mechanic implementations. Lower-level base stats and game rules need independent evidence; upstream CharacterLevel=60 cannot certify leveling.
+- The observed-stat path is not a base stat or alternate-gear derivation. The partial leveling Frostbolt trial requires zero observed haste and known client mana, hit and crit inputs; only unspent talents or observed Improved Frostbolt cadence are accepted. It excludes slow, resistance, procs and other actions. The hover comparison is not DPS or a universal legality check; unknown items, scaling, sets and modifiers yield no catalog delta. No live verification of these paths has been performed.
 - No live-client verification during this work. The local game path supplied by the user is not evidence of accessible APIs or a running character.
 
 ## Audit Findings To Resolve

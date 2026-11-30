@@ -191,8 +191,8 @@ end
 local function show(mode)
     local snapshot, encoded = refresh()
     if not snapshot then return end
-    if mode == "gear" then
-        ns.GearWindow.show(snapshot,function() show("gear") end)
+    if mode == "gear" or mode == "lab" then
+        ns.GearWindow.show(snapshot,function() show(mode) end,mode=="lab")
         return
     end
     if not GF.panel then
@@ -236,6 +236,13 @@ local function show(mode)
     if mode == "model" then
         GF.hint:SetText("/gearforge | Raw direct component, not combat DPS")
         GF.edit:SetText(ns.SpellModel.format(snapshot))
+        GF.edit:ClearFocus()
+        GF.edit:SetCursorPosition(0)
+    elseif mode == "leveling" then
+        GF.hint:SetText("Leveling priority | Learned spell ranks")
+        local text=ns.LevelingPolicy.format(snapshot)
+        if snapshot.character.class=="MAGE" then text=text.."\n\n"..ns.FrostReference.formatLeveling(snapshot) end
+        GF.edit:SetText(text)
         GF.edit:ClearFocus()
         GF.edit:SetCursorPosition(0)
     elseif mode == "spellbook" then
@@ -324,6 +331,8 @@ SlashCmdList.GEARFORGE = function(msg)
         if s then print("GearForge: "..ns.PreviewTooltip.status()) end
         if s then print("GearForge: " .. #s.equipped .. " equipped, " .. #s.bags .. " bag entries; talents: " .. s.talentStatus .. " (" .. #s.talents .. " entries)" .. (s.talentReason and "; " .. s.talentReason or "")) end
     elseif msg == "model" then show("model")
+    elseif msg == "leveling" then show("leveling")
+    elseif msg == "lab" then show("lab")
     elseif msg == "spellbook" then show("spellbook")
     elseif msg == "spells" then show("spells")
     elseif msg == "export" then show("export")

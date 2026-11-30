@@ -1,3 +1,38 @@
+do
+local ns={}
+local hovered="item:18814::::::::60::::0"
+local equipped="item:22403::::::::60::::0"
+local captured=equipped
+GetLocale=function() return "enUS" end
+InCombatLockdown=function() return false end
+UnitLevel=function() return 60 end
+GetInventoryItemID=function() return equipped and tonumber(equipped:match("^item:(%d+)")) end
+GetInventoryItemLink=function() return equipped end
+GetItemInfo=function() return "Test item",nil,nil,78,60,nil,nil,nil,"INVTYPE_NECK" end
+local callback,lines
+GameTooltip={HookScript=function(self,event,handler) callback=handler end,
+    GetName=function() end,GetItem=function() return "Test item",hovered end,Show=function() end,
+    AddLine=function(self,label) lines[label]=true end,AddDoubleLine=function(self,label,value) lines[label]=value end}
+for _,name in ipairs({"SpellMechanicData","EquipmentModel","DirectSpellData","SpellModel","PreviewProfile","PreviewTooltip"}) do
+    assert(loadfile("addon/GearForge/"..name..".lua"))("GearForge",ns)
+end
+ns.PreviewTooltip.refresh({character={level=60},equipped={{id=22403,slot=2,location="equipped",itemLevel=61,
+    itemString=captured,modifierStatus="ok",enchantId=0,randomSuffixId=0}}})
+assert(GearForgeSettings.mode=="off")
+lines={}
+callback(GameTooltip)
+assert(lines["Spell power"]=="+25" and lines["Hit rating"]=="-10")
+equipped=nil
+lines={}
+callback(GameTooltip)
+assert(not next(lines))
+hovered="item:18820::::::::60::::0"
+lines={}
+callback(GameTooltip)
+assert(lines["Unsupported item or set effect."] and not lines["Spell power"])
+print("automatic catalog tooltip tests passed")
+end
+
 local ns={}
 GetLocale=function() return "enUS" end
 InCombatLockdown=function() return false end

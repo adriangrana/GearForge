@@ -1,5 +1,11 @@
 # Validation Report
 
+## Native Leveling Foundation
+
+Focused Lua 5.1 scripts: `test_leveling_policy`, `test_spell_model`, `test_frost_reference`, `test_spellbook`, `test_equipment_model` and `test_preview_tooltip`. These test five level-one class/race fixtures, unavailable and ambiguous ranks, a rank upgrade, the level-four Frostbolt trial and automatic catalog tooltip behavior under mocked APIs. No live-client validation or full rotation certification was performed. The level-60 oracle paths and numerical acceptance criteria are unchanged.
+
+Release checks: `python -B scripts/test_lua.py` (23 scripts); `python -B -m unittest discover -s tests` with `GEARFORGE_WOWSIMCLI` set to the pinned CLI (47 tests); `python -B scripts/package.py` and ZIP integrity/runtime-file checks (35 entries); `git diff --check`.
+
 ## Latest: Native Frost Chill and Buff Control
 
 - WoWSims v1.0.19: `Mage.AddRaidBuffs` unconditionally sets `ArcaneIntellect`; `Raid.GetRaidBuffs` augments the requested table with member contributions before resolving buffs, and the engine applies spell `10157` as a permanent raid aura. Arcane Brilliance `23028` is a separate spellbook row with the same +31 intellect; it is not another automatic contribution. UI preset raid, party and individual defaults are not imported by the capture bridge. On this CLI, explicit `arcaneIntellect=false` and `true` both gave a Mage +31 intellect, +465 mana and +0.521 percentage points of spell crit; without a Mage, the DPS Priest received the change only with `true`.

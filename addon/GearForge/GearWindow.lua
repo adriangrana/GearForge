@@ -239,7 +239,9 @@ function M.render()
         stopExperiment()
         M.experimentSelection=r
         p.experimentButton:SetText("Frostbolt Lab")
-        p.note:SetText(tr("Frostbolt: 30 s, objetivo 63. No es DPS total.","Frostbolt: 30 s, level 63 target. Not total DPS."))
+        if M.lab then
+            p.note:SetText(tr("Frostbolt: 30 s, objetivo 63. No es DPS total.","Frostbolt: 30 s, level 63 target. Not total DPS."))
+        end
     end
     p.current:SetText(tr("Actual: ","Current: ")..(r and itemNames(r.current) or "—"))
     p.candidate:SetText(tr("Alternativa: ","Alternative: ")..(r and itemNames(r.candidate) or "—"))
@@ -285,8 +287,14 @@ function M.render()
     p.empty:SetShown(#entries==0)
     p.statChild:SetHeight(math.max(190,#entries*24));p.scroll:SetVerticalScroll(0)
 end
-function M.show(snapshot,refresh)
-    local p=M.panel or create(refresh)
+function M.show(snapshot,refresh,lab)
+    M.refresh=refresh
+    local p=M.panel or create(function() M.refresh() end)
+    if M.lab~=lab then stopExperiment();M.experimentSelection=nil end
+    M.lab=lab
+    p.experimentButton:SetShown(lab==true)
+    p.note:SetText(lab and tr("Control interno Frostbolt, no DPS total.","Internal Frostbolt control, not total DPS.")
+        or tr("Cambios de equipo, no DPS de combate.","Gear changes, not combat DPS."))
     local dual=false
     if type(CanDualWield)=="function" then local ok,v=pcall(CanDualWield);dual=ok and v==true end
     M.snapshot=snapshot

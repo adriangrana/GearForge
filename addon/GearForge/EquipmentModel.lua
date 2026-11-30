@@ -51,6 +51,34 @@ local function assemble(slots)
     return {slots=slots,stats=stats,provenance="pinned_base_equipment",revision=ns.SpellMechanicData.revision}
 end
 
+function M.hoverDelta(snapshot,itemString,itemLevel)
+    local character=type(snapshot)=="table" and snapshot.character
+    if type(character)~="table" or not integer(character.level,1,60) or type(snapshot.equipped)~="table"
+        or (snapshot.warnings~=nil and (type(snapshot.warnings)~="table" or next(snapshot.warnings))) then
+        return nil,"incomplete_equipment_capture"
+    end
+    local id=type(itemString)=="string" and tonumber(itemString:match("^item:(%d+):"))
+    local catalog,reason=lookup(id)
+    if not catalog then return nil,reason end
+    local candidate
+    candidate,reason=resolve({id=id,itemLevel=itemLevel,itemString=itemString,modifierStatus="ok",enchantId=0,
+        randomSuffixId=0},catalog.slot,character.level)
+    if not candidate then return nil,reason end
+    local previous
+    for _,item in pairs(snapshot.equipped) do
+        if type(item)~="table" then return nil,"incomplete_equipment_capture" end
+        if item.slot==catalog.slot then
+            if previous or item.location~="equipped" then return nil,"invalid_equipped_slot" end
+            previous,reason=resolve(item,catalog.slot,character.level)
+            if not previous then return nil,reason end
+        end
+    end
+    local delta={}
+    for key,value in pairs(candidate.stats) do delta[key]=value end
+    for key,value in pairs(previous and previous.stats or {}) do delta[key]=(delta[key] or 0)-value end
+    return {slot=catalog.slot,delta=delta,replaced=previous and previous.itemString,status="static_catalog_delta"}
+end
+
 function M.resolvePair(snapshot,bag,slot)
     if type(snapshot)~="table" or snapshot.schemaVersion~=2 or type(snapshot.character)~="table"
         or not integer(snapshot.character.level,1,60) or type(snapshot.equipped)~="table" or type(snapshot.bags)~="table"

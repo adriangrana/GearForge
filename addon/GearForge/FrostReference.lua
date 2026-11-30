@@ -260,6 +260,67 @@ function M.build(snapshot,stats,encounter)
     return buildProfile(snapshot,stats,encounter,false)
 end
 
+function M.buildLeveling(snapshot)
+    local stats,reason=ns.CharacterStats.observe(snapshot)
+    if not stats then return nil,reason end
+    if stats.class~="MAGE" then return nil,"unsupported_class" end
+    local talents=ns.TalentResolver.inspect(snapshot)
+    if not talents.mappingComplete then return nil,"incomplete_talents" end
+    for _,talent in ipairs(talents.unresolved) do
+        if talent.field~="improvedFrostbolt" then return nil,"unsupported_leveling_talent",talent.field end
+    end
+    local ranks
+    ranks,reason=ns.SpellModel.bindRanks(snapshot,{{id="frostbolt",ranks=frostboltRanks}})
+    if not ranks then return nil,reason end
+    local id=ranks[1].spellId
+    local spell
+    for _,entry in pairs(snapshot.spellbook.entries) do
+        if entry.id==id and entry.passive==false then
+            if spell then return nil,"ambiguous_leveling_spell" end
+            spell=entry
+        end
+    end
+    local mana=stats.resources["0"]
+    local frost=stats.schools[5]
+    if not mana or not bounded(mana.maximum,1,1e6) or not frost or not bounded(frost.power,0,1e6)
+        or not bounded(frost.critPct,0,100) or not bounded(stats.spellHitPct,-100,100)
+        or not bounded(stats.castingManaPerSecond,0,1e5) or not bounded(stats.idleManaPerSecond,0,1e5)
+        or stats.hastePct~=0 then return nil,"unsupported_leveling_stats" end
+    if not spell or not bounded(spell.castTimeMs,1,60000) or spell.castTimeMs%1~=0
+        or spell.costStatus~="captured" or type(spell.costs)~="table" then return nil,"missing_leveling_spell_timing" end
+    local costKey,cost=next(spell.costs)
+    if type(cost)~="table" or cost.type~=0 or not bounded(cost.cost,0,1e6)
+        or (cost.minCost~=nil and cost.minCost~=0 and cost.minCost~=cost.cost) then
+        return nil,"unsupported_leveling_cost"
+    end
+    if next(spell.costs,costKey) then return nil,"unsupported_leveling_cost" end
+    local direct=ns.SpellModel.direct(id,stats.level,frost.power,stats.attackPower)
+    if not direct then return nil,"unsupported_direct_effect" end
+    local raw=ns.DirectSpellData[id]
+    local miss=ns.MagicOutcome.baseMiss(stats.level,stats.level)
+    return {source="synthetic",durationMs=15000,targetCount=1,
+        context={scope="partial_leveling_frostbolt",class=stats.class,race=stats.race,level=stats.level,
+            targetLevel=stats.level,distanceYards=20,statsProvenance=stats.provenance},
+        resources={mana={model="mana_five_second",max=mana.maximum,initial=mana.maximum,
+            castingPerSecond=stats.castingManaPerSecond,idlePerSecond=stats.idleManaPerSecond}},
+        actions={{id="frostbolt",spellId=id,kind="damage",castMs=spell.castTimeMs,gcdMs=raw[11],cooldownMs=raw[12],
+            min=direct.mean,max=direct.mean,directVariance=raw[9],travelMs=math.floor(20000/28),
+            hit=math.max(0,math.min(1,1-miss+stats.spellHitPct/100)),crit=frost.critPct/100,critMultiplier=1.5,
+            costTiming="completion",costs={mana=cost.cost},gains={}}},apl={{action="frostbolt"}}}
+end
+
+function M.formatLeveling(snapshot)
+    local heading="FROSTBOLT | PARTIAL EXPERIMENT"
+    local profile,reason,detail=M.buildLeveling(snapshot)
+    if not profile then return heading.."\nUnsupported: "..reason..(detail and (" ("..detail..")") or "") end
+    local ok,result=pcall(ns.CombatKernel.simulate,profile,12345)
+    if not ok then return heading.."\nUnsupported: simulation error" end
+    local casts=result.actions.frostbolt and result.actions.frostbolt.casts or 0
+    return heading..string.format("\n15 s | same-level stationary target | 20 yd\nRank spell %d | %d casts (one trial)\n"
+        .."Direct damage only; slow, resistance, procs and other actions are not modeled. No character DPS.",
+        profile.actions[1].spellId,casts)
+end
+
 function M.buildCapturePair(snapshot,bag,slot,encounter)
     local character=type(snapshot)=="table" and snapshot.character
     if not ns.CharacterStats.supports(character) then
