@@ -49,3 +49,7 @@ No new addon version needed: use 0.1.2-alpha and type /reload once to write Save
     py -m companion --wow-dir "C:\\path\\to\\ForeverClient" --port 3210
 
 Use the actual client directory containing both WTF and Interface, not the AddOns folder. On Linux/macOS use python3 instead of py. Visit http://127.0.0.1:3210. The companion reads per-character GearForge.lua files, refreshes every five seconds, and never executes Lua. For test JSON use --snapshot PATH instead of --wow-dir. Data updates on game /reload or logout, not continuously during gameplay. Bind is loopback only; do not expose the service through public tunnels. Current view is static item comparison, not simulated DPS. Run python -m unittest discover -s tests -v to test the importer and comparison.
+
+## Combat diagnostics (0.1.3-alpha)
+
+Type `/gearforge spells` out of combat to display Frostbolt learned ranks, client-reported cast times, mana costs, descriptions and current character combat stats, when available. The optional `combat` field in the existing schema v2 is saved automatically. This is data acquisition, not a DPS simulator. Rank IDs follow the upstream Forever spell list. Unknown client API values remain unknown. Validate on a real client before using the data for any combat calculation.

@@ -20,3 +20,6 @@ Schema v2 live capture confirmed for 77 items; an enchant ID is populated and it
 ## Live validation and companion preview
 
 v0.1.2-alpha: player screenshots confirm the Mage weapon comparison, status and export commands work for the tested inventory. Local companion preview reads schema v2 SavedVariables without executing Lua; multiple characters and polling are supported. Actual on-disk format and runtime need verification on the user's Windows client. No lower-level DPS model has been validated yet.
+
+
+Companion preview live screenshot confirms automatic SavedVariables discovery and comparison for the tested character. P1 leveling research: upstream Frostbolt combat code registers only trainer rank 10 and book rank 11, and core fixes character level at 60. v0.1.3 captures actual learned Frostbolt ranks and effective player stats to support a separately validated leveling model. No simulated DPS yet.
