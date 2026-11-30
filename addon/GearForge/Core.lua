@@ -1,0 +1,194 @@
+-- GearForge: read-only snapshot exporter. No combat automation or network I/O.
+local GF = {}
+local frame = CreateFrame("Frame")
+local arrayMT = {}
+local function array() return setmetatable({}, arrayMT) end
+local function quote(s)
+    return '"' .. s:gsub('[%z\1-\31\\"]', function(c)
+        if c == '"' or c == '\\' then return '\\' .. c end
+        return string.format("\\u%04x", string.byte(c))
+    end) .. '"'
+end
+local function json(v)
+    local t = type(v)
+    if t == "nil" then return "null" end
+    if t == "boolean" then return tostring(v) end
+    if t == "number" then
+        assert(v == v and v ~= math.huge and v ~= -math.huge)
+        return tostring(v)
+    end
+    if t == "string" then return quote(v) end
+    assert(t == "table", "unsupported JSON type")
+    local parts = {}
+    if getmetatable(v) == arrayMT then
+        for i, value in ipairs(v) do parts[i] = json(value) end
+        return "[" .. table.concat(parts, ",") .. "]"
+    end
+    for k, value in pairs(v) do
+        parts[#parts+1] = quote(tostring(k)) .. ":" .. json(value)
+    end
+    table.sort(parts)
+    return "{" .. table.concat(parts, ",") .. "}"
+end
+local function safe(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a,b,c,d = pcall(fn, ...)
+    if ok then return a,b,c,d end
+end
+local function readable(v)
+    return not (issecretvalue and issecretvalue(v))
+end
+local function item(link, id, location, slot, bag, count)
+    if not readable(link) or not readable(id) then return nil end
+    if not id and type(link) == "string" then id = tonumber(link:match("item:(%d+)")) end
+    if not id or id == 0 then return nil end
+    return { id=id, link=link, location=location, slot=slot, bag=bag, count=count }
+end
+local function captureTalents()
+    local result = array()
+    if not C_Traits then return result, "unavailable" end
+    local config = C_ClassTalents and safe(C_ClassTalents.GetActiveConfigID)
+    if not config and C_SpecializationInfo then
+        local group = safe(C_SpecializationInfo.GetActiveSpecGroup) or 1
+        config = safe(C_SpecializationInfo.GetCombatConfigIDForSpecGroup, group)
+    end
+    if not config then return result, "unavailable" end
+    local info = safe(C_Traits.GetConfigInfo, config)
+    if not info or not info.treeIDs then return result, "unavailable" end
+    for _, tree in ipairs(info.treeIDs) do
+        local nodes = safe(C_Traits.GetTreeNodes, tree)
+        if not nodes then return result, "partial" end
+        for _, nodeID in ipairs(nodes) do
+            local node = safe(C_Traits.GetNodeInfo, config, nodeID)
+            if not node then return result, "partial" end
+            local rank = node.currentRank or node.ranksPurchased or 0
+            if rank > 0 then
+                local entry = node.activeEntry and safe(C_Traits.GetEntryInfo, config, node.activeEntry.entryID)
+                if not entry or not entry.definitionID then return result, "partial" end
+                result[#result+1] = {definitionId=entry.definitionID, rank=rank}
+            end
+        end
+    end
+    return result, "ok"
+end
+function GF.capture()
+    local equipped, bags = array(), array()
+    local warnings = array()
+    local _, class = UnitClass("player")
+    local _, race = UnitRace("player")
+    local version, build, _, interface = GetBuildInfo()
+    for slot=1,19 do
+        local id = safe(GetInventoryItemID, "player", slot)
+        local link = safe(GetInventoryItemLink, "player", slot)
+        local entry = item(link,id,"equipped",slot)
+        if entry then equipped[#equipped+1] = entry end
+    end
+    if C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo then
+        local maxBag = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
+        for bag=0,maxBag do
+            local slots = safe(C_Container.GetContainerNumSlots, bag)
+            if slots == nil then warnings[#warnings+1] = "bag_unavailable:" .. bag end
+            for slot=1,slots or 0 do
+                local info = safe(C_Container.GetContainerItemInfo, bag, slot)
+                if info then
+                    local entry = item(info.hyperlink,info.itemID,"bag",slot,bag,info.stackCount)
+                    if entry then bags[#bags+1] = entry end
+                end
+            end
+        end
+    else
+        warnings[#warnings+1] = "container_api_unavailable"
+    end
+    local talents, talentStatus = captureTalents()
+    local snapshot = {
+        schemaVersion=1, addonVersion="0.1.0-alpha", capturedAt=time(),
+        client={version=version,build=build,interface=interface,locale=GetLocale()},
+        character={name=UnitName("player"), realm=GetRealmName(), class=class, race=race, level=UnitLevel("player")},
+        equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, warnings=warnings
+    }
+    GearForgeDB = { schemaVersion=1, snapshotJSON=json(snapshot) }
+    return snapshot, GearForgeDB.snapshotJSON
+end
+local function refresh()
+    local ok, snapshot, encoded = pcall(GF.capture)
+    if not ok then
+        print("|cffff6666GearForge: capture failed:|r " .. tostring(snapshot))
+        return nil
+    end
+    return snapshot, encoded
+end
+local function show()
+    local snapshot, encoded = refresh()
+    if not snapshot then return end
+    if not GF.panel then
+        local p = CreateFrame("Frame", "GearForgeExportFrame", UIParent, "BackdropTemplate")
+        p:SetSize(620, 410)
+        p:SetPoint("CENTER")
+        p:SetFrameStrata("DIALOG")
+        p:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8", edgeFile="Interface\\Tooltips\\UI-Tooltip-Border", edgeSize=14})
+        p:SetBackdropColor(.07,.09,.13,.98)
+        p:EnableMouse(true)
+        p:SetMovable(true)
+        p:RegisterForDrag("LeftButton")
+        p:SetScript("OnDragStart", p.StartMoving)
+        p:SetScript("OnDragStop", p.StopMovingOrSizing)
+        local title = p:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
+        title:SetPoint("TOPLEFT",16,-15)
+        title:SetText("GearForge | 0.1.0 alpha")
+        local close = CreateFrame("Button",nil,p,"UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT",-2,-2)
+        local status = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        status:SetPoint("TOPLEFT",16,-45)
+        local scroll = CreateFrame("ScrollFrame",nil,p,"UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT",16,-75)
+        scroll:SetPoint("BOTTOMRIGHT",-34,48)
+        local edit = CreateFrame("EditBox",nil,scroll)
+        edit:SetMultiLine(true)
+        edit:SetFontObject(ChatFontNormal)
+        edit:SetWidth(550)
+        edit:SetAutoFocus(false)
+        edit:SetScript("OnEscapePressed", function(self) self:ClearFocus(); p:Hide() end)
+        scroll:SetScrollChild(edit)
+        local hint = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        hint:SetPoint("BOTTOMLEFT",16,18)
+        hint:SetText("Ctrl+C | /reload saves snapshot to disk | No DPS calculation yet")
+        GF.panel, GF.edit, GF.status = p,edit,status
+        table.insert(UISpecialFrames,"GearForgeExportFrame")
+    end
+    GF.status:SetText(string.format("%s %s | Level %d | Equipped: %d | Bags: %d | Talents: %s",
+        snapshot.character.race or "",snapshot.character.class or "",snapshot.character.level,#snapshot.equipped,#snapshot.bags,snapshot.talentStatus))
+    GF.panel:Show()
+    GF.edit:SetText(encoded)
+    GF.edit:SetFocus()
+    GF.edit:HighlightText()
+end
+local pending = false
+local function schedule()
+    if pending then return end
+    pending = true
+    C_Timer.After(0.5,function()
+        pending = false
+        if not InCombatLockdown() then refresh() end
+    end)
+end
+frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+frame:RegisterEvent("BAG_UPDATE_DELAYED")
+frame:RegisterEvent("PLAYER_LEVEL_UP")
+frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+frame:RegisterEvent("PLAYER_LOGOUT")
+pcall(frame.RegisterEvent,frame,"TRAIT_CONFIG_UPDATED")
+pcall(frame.RegisterEvent,frame,"ACTIVE_COMBAT_CONFIG_CHANGED")
+frame:SetScript("OnEvent",function(_,event)
+    if event == "PLAYER_LOGOUT" then refresh()
+    else schedule() end
+end)
+SLASH_GEARFORGE1 = "/gearforge"
+SLASH_GEARFORGE2 = "/gf"
+SlashCmdList.GEARFORGE = function(msg)
+    if InCombatLockdown() then print("GearForge: available out of combat."); return end
+    if msg == "status" then
+        local s = refresh()
+        if s then print("GearForge: " .. #s.equipped .. " equipped, " .. #s.bags .. " bag entries; talents: " .. s.talentStatus) end
+    else show() end
+end

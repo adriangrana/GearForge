@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: GearForge
+## Notes: Character and equipment export for WoW Forever
+## Author: Adrian Torres
+## Version: 0.1.0-alpha
+## SavedVariablesPerCharacter: GearForgeDB
+
+Core.lua
