@@ -137,7 +137,7 @@ function GF.capture()
     end
     local talents, talentStatus, talentReason = captureTalents()
     local snapshot = {
-        schemaVersion=2, addonVersion="0.1.15-alpha", capturedAt=time(),
+        schemaVersion=2, addonVersion="0.1.16-alpha", capturedAt=time(),
         client={version=version,build=build,interface=interface,locale=GetLocale()},
         character={name=UnitName("player"), realm=GetRealmName(), class=class, race=race, level=UnitLevel("player")},
         equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, talentReason=talentReason, warnings=warnings,
@@ -190,7 +190,7 @@ local function show(mode)
         p:SetScript("OnDragStop", p.StopMovingOrSizing)
         local title = p:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
         title:SetPoint("TOPLEFT",16,-15)
-        title:SetText("GearForge | 0.1.15 alpha")
+        title:SetText("GearForge | 0.1.16 alpha")
         local close = CreateFrame("Button",nil,p,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT",-2,-2)
         local status = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -275,7 +275,7 @@ frame:SetScript("OnEvent",function(_,event)
             end)
         end
     elseif inWorld then
-        if event=="SPELLS_CHANGED" or event=="TRAIT_CONFIG_UPDATED" or event=="ACTIVE_COMBAT_CONFIG_CHANGED" or event=="PLAYER_LEVEL_UP" or event=="PLAYER_EQUIPMENT_CHANGED" then ns.PreviewTooltip.invalidate() end
+        if event=="BAG_UPDATE_DELAYED" or event=="SPELLS_CHANGED" or event=="TRAIT_CONFIG_UPDATED" or event=="ACTIVE_COMBAT_CONFIG_CHANGED" or event=="PLAYER_LEVEL_UP" or event=="PLAYER_EQUIPMENT_CHANGED" then ns.PreviewTooltip.invalidate() end
         schedule()
     end
 end)

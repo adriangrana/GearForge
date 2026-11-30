@@ -23,6 +23,7 @@ local function settings()
 end
 function M.refresh(snapshot)
     M.spell=nil
+    M.bags=snapshot.bags or {}
     local row,mode=ns.PreviewProfile.resolve(ns.SpellModel.known(snapshot),settings())
     M.mode=mode
     if not row then return false,mode end
@@ -48,7 +49,7 @@ function M.auto(snapshot)
     s.mode="auto";s.spellId=nil
     return M.refresh(snapshot)
 end
-function M.invalidate() M.spell=nil end
+function M.invalidate() M.spell=nil;M.bags=nil end
 function M.targetOffset()
     local value=settings().targetOffset
     return type(value)=="number" and value>=0 and value<=3 and value==math.floor(value) and value or 0
@@ -92,11 +93,21 @@ local function append(tooltip)
             equipped[slot]={link=old,loc=oldLoc,name=oldName}
         end
     end
-    local cases=ns.DirectPreview.replacements(loc,equipped,safe(CanDualWield))
+    local cases=ns.SwapModel.cases({loc=loc,link=item},equipped,M.bags,safe(CanDualWield),level)
     if #cases==0 then return end
     local statsFn=(C_Item and C_Item.GetItemStats) or GetItemStats
     local newStats=safe(statsFn,item)
-    local function readStats(link) return safe(statsFn,link) end
+    local statCache={}
+    local function readStats(link)
+        if statCache[link]==nil then statCache[link]=safe(statsFn,link) or false end
+        return statCache[link] or nil
+    end
+    local function swapDelta(case,measure)
+        return ns.SwapModel.delta(case,equipped,newStats,readStats,measure)
+    end
+    local function ratingDelta(case,kind)
+        return swapDelta(case,function(s) return ns.RatingModel.delta(kind,{},s,level) end)
+    end
     -- Recheck learned spell and current cadence before reading current power.
     local spell=M.spell
     local known=safe(IsPlayerSpell,spell.id)
@@ -113,6 +124,8 @@ local function append(tooltip)
     -- Explicit ordinary magic assumption: 150% crit, zero resistance.
     -- Talent-specific damage/crit multipliers and attribute conversions are unresolved.
     if hit==nil or crit==nil then return end
+    local _,effectiveInt=safe(UnitStat,"player",4)
+    effectiveInt=number(effectiveInt)
     local results={}
     for _,case in ipairs(cases) do
         local names,same={},false
@@ -124,19 +137,29 @@ local function append(tooltip)
             end
         end
         if not same then
-            local delta=ns.DirectPreview.replacementDelta(case,equipped,newStats,readStats)
-            local haste=ns.RatingModel.replacementDelta("haste",case,equipped,newStats,readStats,level)
+            local delta=swapDelta(case,function(s) return ns.DirectPreview.powerDelta({},s) end)
+            local haste=ratingDelta(case,"haste")
             local newCast=cast
             if haste~=nil and haste~=0 then
                 newCast=ns.RatingModel.castAfter(cast,liveHaste,haste)
             end
             -- If the haste change is ambiguous or cannot be projected, do not report a number.
             local r=delta~=nil and haste~=nil and newCast and ns.DirectPreview.compare(spell.id,level,power,0,delta,cast,newCast)
-            local dh=ns.RatingModel.replacementDelta("hit",case,equipped,newStats,readStats,level)
-            local dc=ns.RatingModel.replacementDelta("crit",case,equipped,newStats,readStats,level)
-            r=r and dh~=nil and dc~=nil and ns.MagicOutcome.compare(r,level,target,hit,crit,dh,dc,1.5)
+            local dh=ratingDelta(case,"hit")
+            local dc=ratingDelta(case,"crit")
+            local di=swapDelta(case,ns.SwapModel.intellect)
+            local intCrit
+            if di==0 then intCrit=0
+            elseif di~=nil and effectiveInt~=nil then
+                intCrit=ns.SwapModel.intellectCrit(effectiveInt,di,function(stat,value)
+                    return number(safe(GetSpellCritChanceFromStat,stat,value))
+                end)
+            end
+            r=r and dh~=nil and dc~=nil and ns.MagicOutcome.compare(r,level,target,hit,crit,dh,dc+(intCrit or 0),1.5)
             if r then
                 r.replaces=#names>0 and table.concat(names," + ") or tr("Ranura vacía","Empty slot")
+                r.partner=case.partner and (case.partner.name or case.partner.link)
+                r.intResolved=intCrit~=nil
                 results[#results+1]=r
             end
         end
@@ -147,7 +170,18 @@ local function append(tooltip)
     tooltip:AddLine(spell.name.." | "..(M.mode=="auto" and tr("Referencia automática","Automatic benchmark") or tr("Referencia manual","Manual benchmark")),1,.96,.87)
     tooltip:AddLine(tr("Objetivo nivel ","Target level ")..target.." | "..tr("Crítico base 150%","Base crit 150%"),1,.96,.87)
     tooltip:AddDoubleLine(tr("DPS directo actual","Current direct DPS"),string.format("%.2f",results[1].baseline),1,.96,.87,1,1,1)
-    for _,r in ipairs(results) do
+    -- Keep tooltips bounded. Show the standalone case and up to three pair cases,
+    -- ordered by partial DPS, never by a claimed full-combat improvement.
+    table.sort(results,function(a,b)
+        if (a.partner==nil)~=(b.partner==nil) then return a.partner==nil end
+        if a.alternative~=b.alternative then return a.alternative>b.alternative end
+        return (a.partner or a.replaces)<(b.partner or b.replaces)
+    end)
+    local intIncomplete=false
+    for index,r in ipairs(results) do
+        if index>4 then break end
+        if not r.intResolved then intIncomplete=true end
+        if r.partner then tooltip:AddLine(tr("Con: ","With: ")..r.partner,1,.96,.87,true) end
         tooltip:AddLine(tr("Sustituye: ","Replaces: ")..r.replaces,1,.96,.87,true)
         tooltip:AddDoubleLine(tr("DPS directo alternativo","Alternative direct DPS"),string.format("%.2f",r.alternative),1,.96,.87,1,1,1)
         local red,green,blue=1,.96,.87
@@ -155,9 +189,11 @@ local function append(tooltip)
         elseif r.delta<-.00001 then red,green,blue=1,.48,.48 end
         tooltip:AddDoubleLine(tr("Cambio parcial","Partial change"),string.format("%+.2f DPS (%+.2f%%)",r.delta,r.percent),1,.96,.87,red,green,blue)
     end
+    if #results>4 then tooltip:AddLine(tr("Combinaciones adicionales: ","Additional combinations: ")..(#results-4),1,.96,.87) end
+    if intIncomplete then tooltip:AddLine(tr("Cambio de intelecto no calculado.","Intellect change not calculated."),1,.93,.75,true) end
     tooltip:AddLine(tr("Parcial: sin rotación, maná ni efectos especiales.",
         "Partial: no rotation, mana or special effects."),1,.93,.75,true)
-    tooltip:AddLine(tr("Sin resistencias ni cambios de atributos/talentos.","No resistance or attribute/talent changes."),1,.93,.75,true)
+    tooltip:AddLine(tr("Sin resistencias ni multiplicadores de atributos/talentos.","No resistance or attribute/talent multipliers."),1,.93,.75,true)
     tooltip:AddLine(tr("Compatibilidad no verificada.","Equip legality not verified."),1,.93,.75,true)
     tooltip:Show()
 end
