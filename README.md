@@ -93,3 +93,7 @@ The standalone addon now includes a pure Lua experimental discrete-event kernel.
 ### 0.1.11-alpha: opt-in native tooltip benchmark
 
 Use `/gearforge preview SPELL_ID` with a supported learned cast-time direct magical damage spell from `/gearforge model`. Hover a different single-slot armor item. GearForge reads live spell power and cast time, compares the generic spell-power difference, and shows the idealized direct-only DPS (raw expected damage / fixed cast cadence), absolute and percentage change. No overall performance verdict. This deliberately excludes crits, misses, resource constraints, other stat changes, buffs/talent modifiers not present in the input, rotations and effects. Weapon pairs, rings, trinkets and unsupported instant/short casts are excluded for now. `/gearforge preview off` disables it; reload also clears the opt-in. Client hook needs validation. No automatic equip or cast actions. Run `lua tests/test_direct_preview.lua`.
+
+### 0.1.12-alpha
+
+The opt-in direct-only tooltip benchmark now supports ordinary weapons, rings, trinkets, ranged slots and empty slots. It lists hypothetical replacement cases separately and subtracts both equipped weapons for a two-handed candidate. Off-hand-only candidates are not evaluated with an equipped two-hander, because a compatible main-hand replacement would be required. No equip legality, exceptional weapon rules, item procs or full combat DPS are certified. Manual preview activation remains required.

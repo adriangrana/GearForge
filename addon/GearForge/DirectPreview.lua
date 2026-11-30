@@ -28,3 +28,40 @@ function M.powerDelta(old,new)
     if not finite(a) or not finite(b) then return nil end
     return b-a
 end
+
+-- Return explicit hypothetical replacement cases, never a legality verdict.
+-- equipped is indexed by actual inventory slot; entries contain link and loc.
+function M.replacements(loc,equipped,dual)
+    local cases={}
+    local function add(label,slots)
+        cases[#cases+1]={label=label,slots=slots}
+    end
+    if M.slots[loc] then add("single",{M.slots[loc]})
+    elseif loc=="INVTYPE_FINGER" then add("ring1",{11});add("ring2",{12})
+    elseif loc=="INVTYPE_TRINKET" then add("trinket1",{13});add("trinket2",{14})
+    elseif loc=="INVTYPE_RANGED" or loc=="INVTYPE_RANGEDRIGHT" or loc=="INVTYPE_THROWN" or loc=="INVTYPE_RELIC" then add("ranged",{18})
+    elseif loc=="INVTYPE_2HWEAPON" then add("twohand",{16,17})
+    elseif loc=="INVTYPE_WEAPONMAINHAND" or loc=="INVTYPE_WEAPON" then
+        add("main",{16})
+        if loc=="INVTYPE_WEAPON" and dual==true and equipped[16] and equipped[16].loc~="INVTYPE_2HWEAPON" then add("off",{17}) end
+    elseif loc=="INVTYPE_WEAPONOFFHAND" or loc=="INVTYPE_HOLDABLE" or loc=="INVTYPE_SHIELD" then
+        -- Do not assume a one-handed weapon exists when a two-hander is equipped.
+        if equipped[16] and equipped[16].loc~="INVTYPE_2HWEAPON" and
+            (loc~="INVTYPE_WEAPONOFFHAND" or dual==true) then add("off",{17}) end
+    end
+    return cases
+end
+function M.replacementDelta(case,equipped,newStats,readStats)
+    local removed=0
+    for _,slot in ipairs(case.slots) do
+        local entry=equipped[slot]
+        if entry then
+            local value=M.powerDelta({},readStats(entry.link))
+            if value==nil then return nil end
+            removed=removed+value
+        end
+    end
+    local added=M.powerDelta({},newStats)
+    if added==nil then return nil end
+    return added-removed
+end

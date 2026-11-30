@@ -47,14 +47,24 @@ local function append(tooltip)
     if not item then return end
     local info=(C_Item and C_Item.GetItemInfo) or GetItemInfo
     local itemName,_,_,_,minLevel,_,_,_,loc=safe(info,item)
-    local slot=ns.DirectPreview.slots[loc]
     local level=number(UnitLevel("player"))
-    if not itemName or not slot or not level or not number(minLevel) or minLevel>level then return end
-    local old=payload(safe(GetInventoryItemLink,"player",slot))
-    if not old or old==item then return end
+    if not itemName or not loc or not level or not number(minLevel) or minLevel>level then return end
+    local equipped={}
+    for slot=1,18 do
+        local raw=safe(GetInventoryItemLink,"player",slot)
+        local old=payload(raw)
+        if raw and not old then return end
+        if old then
+            local oldName,_,_,_,_,_,_,_,oldLoc=safe(info,old)
+            if not oldName or not oldLoc then return end
+            equipped[slot]={link=old,loc=oldLoc,name=oldName}
+        end
+    end
+    local cases=ns.DirectPreview.replacements(loc,equipped,safe(CanDualWield))
+    if #cases==0 then return end
     local statsFn=(C_Item and C_Item.GetItemStats) or GetItemStats
-    local delta=ns.DirectPreview.powerDelta(safe(statsFn,old),safe(statsFn,item))
-    if delta==nil then return end
+    local newStats=safe(statsFn,item)
+    local function readStats(link) return safe(statsFn,link) end
     -- Recheck learned spell and current cadence before reading current power.
     local spell=M.spell
     local known=safe(IsPlayerSpell,spell.id)
@@ -64,17 +74,38 @@ local function append(tooltip)
     local cast=type(detail)=="table" and number(detail.castTime)
     local power=number(safe(GetSpellBonusDamage,spell.school))
     if not cast or not power then return end
-    local r=ns.DirectPreview.compare(spell.id,level,power,0,delta,cast)
-    if not r then return end
+    local results={}
+    for _,case in ipairs(cases) do
+        local names,same={},false
+        for _,slot in ipairs(case.slots) do
+            local entry=equipped[slot]
+            if entry then
+                names[#names+1]=entry.name
+                if entry.link==item then same=true end
+            end
+        end
+        if not same then
+            local delta=ns.DirectPreview.replacementDelta(case,equipped,newStats,readStats)
+            local r=delta~=nil and ns.DirectPreview.compare(spell.id,level,power,0,delta,cast)
+            if r then
+                r.replaces=#names>0 and table.concat(names," + ") or tr("Ranura vacía","Empty slot")
+                results[#results+1]=r
+            end
+        end
+    end
+    if #results==0 then return end
     tooltip:AddLine(" ")
     tooltip:AddLine("GearForge | "..tr("Prueba de daño directo","Direct damage benchmark"),1,.82,.35)
     tooltip:AddLine(spell.name.." | "..tr("Solo poder con hechizos","Spell power only"),.85,.85,.85)
-    tooltip:AddDoubleLine(tr("DPS directo actual","Current direct DPS"),string.format("%.2f",r.baseline),.8,.8,.8,1,1,1)
-    tooltip:AddDoubleLine(tr("DPS directo alternativo","Alternative direct DPS"),string.format("%.2f",r.alternative),.8,.8,.8,1,1,1)
-    local red,green,blue=.8,.8,.8
-    if r.delta>0.00001 then red,green,blue=.35,1,.45
-    elseif r.delta<-.00001 then red,green,blue=1,.35,.35 end
-    tooltip:AddDoubleLine(tr("Cambio parcial","Partial change"),string.format("%+.2f DPS (%+.2f%%)",r.delta,r.percent),.9,.9,.9,red,green,blue)
+    tooltip:AddDoubleLine(tr("DPS directo actual","Current direct DPS"),string.format("%.2f",results[1].baseline),.8,.8,.8,1,1,1)
+    for _,r in ipairs(results) do
+        tooltip:AddLine(tr("Sustituye: ","Replaces: ")..r.replaces,.85,.85,.85,true)
+        tooltip:AddDoubleLine(tr("DPS directo alternativo","Alternative direct DPS"),string.format("%.2f",r.alternative),.8,.8,.8,1,1,1)
+        local red,green,blue=.8,.8,.8
+        if r.delta>0.00001 then red,green,blue=.35,1,.45
+        elseif r.delta<-.00001 then red,green,blue=1,.35,.35 end
+        tooltip:AddDoubleLine(tr("Cambio parcial","Partial change"),string.format("%+.2f DPS (%+.2f%%)",r.delta,r.percent),.9,.9,.9,red,green,blue)
+    end
     tooltip:AddLine(tr("Sin críticos, fallos, maná ni otros efectos. No es DPS total.",
         "No crits, misses, mana or other effects. Not total DPS."),.75,.75,.75,true)
     tooltip:AddLine(tr("Compatibilidad de equipo no verificada.","Equip legality not verified."),.75,.75,.75,true)
