@@ -6,7 +6,7 @@ Gear optimization and combat simulation for World of Warcraft: Forever.
 
 ## Install the addon
 
-Download this repository as ZIP, or clone it. Copy the entire `addon/GearForge` folder to your Forever installation's `Interface/AddOns/` directory, so it contains `GearForge/GearForge.toc`. Restart WoW, enable GearForge on the AddOns screen and log in. Type `/gf` or `/gearforge` to open the JSON export window; Ctrl+C copies its selected contents. `/gf status` reports the latest capture counts.
+Download this repository as ZIP, or clone it. Copy the entire `addon/GearForge` folder to your Forever installation's `Interface/AddOns/` directory, so it contains `GearForge/GearForge.toc`. Restart WoW, enable GearForge on the AddOns screen and log in. Type `/gearforgesim` or `/gearforge` to open the JSON export window; Ctrl+C copies its selected contents. `/gearforge status` reports the latest capture counts.
 
 The addon captures equipped item IDs/links, backpack and equipped bag entries, character level/class/race, build, and active trait definition IDs/ranks. Captures are refreshed on login, bag/equipment/talent changes and level changes. `/reload` or logout flushes the per-character SavedVariables file to disk (normally under WTF/Account/.../realm/character/SavedVariables/GearForge.lua). Capture is read-only and nothing is transmitted. The export includes character name and realm: redact if sharing publicly.
 
