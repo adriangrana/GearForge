@@ -41,8 +41,9 @@ function M.apply(profile,snapshot)
         assert(action.modifierProvenance=="base_without_talents","talent application requires unmodified inputs")
         assert(ns.SpellMechanicData.spells[action.spellId],"unknown action spell metadata")
         if action.periodic or action.channel then
-            assert(not action.channel,"talent-modified channels require separate missile metadata")
-            assert(ns.SpellMechanicData.spells[action.periodic.spellId],"missing periodic spell metadata")
+            assert(not action.channel or (profile.clusteredBossTargets and action.tickOnly),
+                "talent-modified channels require separate missile metadata")
+            assert(ns.SpellMechanicData.spells[(action.periodic or action.channel).spellId],"missing periodic spell metadata")
         end
         end
     end
@@ -142,7 +143,7 @@ function M.apply(profile,snapshot)
                                 action.talentCritBonus=(action.talentCritBonus or 0)+value/100
                             end
                         end
-                        local periodic=action.periodic
+                        local periodic=action.periodic or action.channel
                         if periodic and (matches(effect,periodic.spellId) or kind=="globalCrit" or kind=="globalHit") then
                             if kind=="periodic" then
                                 local multiplier=1+value/100
@@ -158,7 +159,7 @@ function M.apply(profile,snapshot)
         end
     end
     for _,action in ipairs(profile.actions) do
-        for _,effect in ipairs({action,action.periodic}) do
+        for _,effect in ipairs({action,action.periodic or action.channel}) do
             effect.crit=math.min(1,math.max(0,effect.crit))
             effect.hit=math.min(1,math.max(0,effect.hit))
             effect.critMultiplier=1+(effect.critMultiplier-1)*(1+(effect.talentCritBonus or 0))

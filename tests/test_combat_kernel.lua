@@ -27,6 +27,22 @@ assert(approached.dps==250 and approached.actions.missile.casts==1)
 approach.durationMs=399
 assert(K.simulate(approach,1).dps==0)
 local p=profile(a)
+local areaBolt,areaCone,areaChill=action("areaBolt"),action("areaCone"),action("areaChill")
+areaBolt.cooldownMs=20000
+areaBolt.proc={trigger="hit",chance=1,icdMs=0,action="areaChill"}
+areaCone.castMs=0;areaCone.cooldownMs=20000;areaCone.areaDamage=true
+areaCone.targetStackDamage={id="areaChill",basePerStack=0,powerCoefficientPerStack=0,multiplierPerStack=1}
+areaChill.kind="utility";areaChill.min=0;areaChill.max=0;areaChill.castMs=0;areaChill.gcdMs=0;areaChill.triggeredOnly=true
+areaChill.aura={id="areaChill",durationMs=10000,stacks=1,maxStacks=1,target=true}
+local cluster=profile(areaBolt)
+cluster.targetCount=3;cluster.clusteredBossTargets=true;cluster.actions={areaBolt,areaCone,areaChill}
+local areaResult=K.simulate(cluster,1).actions.areaCone
+assert(areaResult.casts==1 and areaResult.hits==3 and areaResult.total==400)
+areaBolt.enabled=false
+areaCone.proc={trigger="hit",chance=.5,icdMs=1000,action="areaChill"}
+assert(K.simulate(cluster,2).actions.areaChill.casts==1)
+areaCone.proc.oncePerTimestamp=true
+assert(not K.simulate(cluster,2).actions.areaChill,"a failed area proc roll must not retry on another target")
 local r=K.simulate(p,12345)
 assert(r.dps==50 and r.actions.test.casts==5)
 a.castMs=0

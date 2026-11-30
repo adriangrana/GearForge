@@ -19,6 +19,7 @@ function M.newJob(baseline,alternative,iterations,seed)
     assert(equal(baseline.prepull,alternative.prepull),"prepull schedule differs")
     assert(baseline.reactionMs==alternative.reactionMs,"reaction time differs")
     assert(baseline.distanceYards==alternative.distanceYards,"initial distance differs")
+    assert(baseline.clusteredBossTargets==alternative.clusteredBossTargets,"target layout differs")
     assert(baseline.pickAtHardcastEnd==alternative.pickAtHardcastEnd,"hardcast pick mode differs")
     assert(equal(baseline.context,alternative.context),"character or encounter context differs")
     assert(equal(baseline.incomingRage,alternative.incomingRage),"incoming rage timelines differ")
@@ -41,6 +42,9 @@ function M.newJob(baseline,alternative,iterations,seed)
         local other=alternative.actions[i]
         assert(equal(a.movement,other.movement) and a.maxRangeYards==other.maxRangeYards
             and a.projectileYardsPerSecond==other.projectileYardsPerSecond,"distance rules differ")
+        assert(a.areaDamage==other.areaDamage and a.tickOnly==other.tickOnly,"area damage rules differ")
+        assert(a.itemId==other.itemId and equal(a.manaRestore,other.manaRestore) and a.oneUse==other.oneUse
+            and a.requiresUsed==other.requiresUsed,"mana restore rules differ")
         local weapon,otherWeapon=a.weapon,alternative.actions[i].weapon
         assert((weapon==nil)==(otherWeapon==nil) and (not weapon or weapon.hand==otherWeapon.hand),"weapon hands differ")
         assert(a.enabled==alternative.actions[i].enabled and a.triggeredOnly==alternative.actions[i].triggeredOnly,

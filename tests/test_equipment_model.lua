@@ -136,5 +136,16 @@ snapshot.character.race="Gnome"
 local gnome=assert(ns.FrostReference.buildCapturePair(snapshot,0,7,encounter)).baseline
 assert(gnome.statLayers.derived.intellect==136 and gnome.statLayers.derived.spirit==120)
 assert(math.abs(gnome.resources.mana.max-3121.65)<1e-9)
+snapshot.character.race="Dwarf"
+assert(not ns.FrostReference.buildCapturePair(snapshot,0,7,encounter))
+encounter.mobType="Humanoid"
+snapshot.equipped[2]=neck(10021,45,"equipped",5)
+snapshot.equipped[3]=neck(10019,45,"equipped",10)
+snapshot.equipped[4]=neck(272411,65,"equipped",15)
+snapshot.bags[1]=neck(18405,62,"bag",7,0)
+local dwarf=assert(ns.FrostReference.buildCapturePair(snapshot,0,7,encounter)).alternative
+assert(dwarf.equipment.slots[6].id==18405 and dwarf.equipment.stats.critRating==14)
+assert(dwarf.statLayers.derived.intellect==169 and dwarf.statLayers.derived.spirit==140)
+assert(dwarf.statLayers.racial.spellHitPct==1 and not dwarf.talentCoverage.combatComplete)
 snapshot.character.level=59
 assert(not ns.FrostReference.buildCapturePair(snapshot,0,7,encounter),"do not extrapolate level 60 stats")

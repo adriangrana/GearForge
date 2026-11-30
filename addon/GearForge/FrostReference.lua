@@ -45,6 +45,9 @@ local function buildProfile(snapshot,stats,encounter,withChill)
             costTiming="completion",costs={mana=power.cost},gains={}}},
         upstreamAPL={type="TypeAPL",priorityList={{action={castSpell={spellId={spellId=id}}}}}}}
     local blinkOpener=encounter.frostPolicy=="frost_movement_reference"
+    local area=encounter.targetCount and encounter.targetCount~=1
+    if area and (not blinkOpener or not encounter.oracleRotation or not bounded(encounter.targetCount,3,20)
+        or encounter.targetCount%1~=0) then return nil,"unsupported_frost_target_cluster" end
     if withChill then
         local cone=ns.SpellMechanicData.frost.cone
         if character.level<cone.level or (not blinkOpener and encounter.distanceYards>cone.range)
@@ -158,10 +161,11 @@ local function buildProfile(snapshot,stats,encounter,withChill)
             aura={id="blink",spellId=blinkId,durationMs=blink.durationMs,maxStacks=1,stacks=1}}
         local barrier=ns.SpellMechanicData.frost.barrier
         local barrierMultiplier=barrier.damageMultiplier
-        profile.actions[#profile.actions+1]={id="iceBarrier",spellId=barrierId,kind="utility",castMs=0,gcdMs=barrier.gcdMs,
+        local shield={id="iceBarrier",spellId=barrierId,kind="utility",castMs=0,gcdMs=barrier.gcdMs,
             cooldownMs=barrier.cooldownMs,min=0,max=0,hit=1,crit=0,critMultiplier=1,costs={mana=barrier.mana},gains={},
             aura={id="iceBarrier",spellId=1326891,aliasSpellId=barrierId,durationMs=barrier.durationMs,maxStacks=1,stacks=1,
                 damageMultiplier={[id]=barrierMultiplier,[cone.spellId]=barrierMultiplier,[lance.spellId]=barrierMultiplier}}}
+            profile.actions[#profile.actions+1]=shield
         if profile.actions[6].id=="coldSnap" then table.insert(profile.actions[6].resetCooldowns,"iceBarrier") end
         local function beforePull(value) return {math={op="OpMul",lhs=value,rhs={const={val="-1"}}}} end
         local boltRef={spellId={spellId=id}}
@@ -197,6 +201,25 @@ local function buildProfile(snapshot,stats,encounter,withChill)
         end
         table.insert(profile.upstreamAPL.priorityList,2,{action={condition={auraIsActive={
             auraId={spellId=400669},includeReactionTime=true}},autocastOtherCooldowns={}}})
+        local blizzard
+        if area then
+            local blizzardId=ns.SpellModel.learnedRank(snapshot,{10187})
+            if not blizzardId or not profile.actions[6].resetCooldowns then return nil,"aoe_spell_not_learned" end
+            profile.targetCount=encounter.targetCount
+            profile.clusteredBossTargets=true
+            profile.context.targetCount=encounter.targetCount
+            cone.areaDamage=true
+            local spell=ns.SpellMechanicData.frost.blizzard
+            local tick=spell.base+stats.spellPower*spell.coefficient
+            blizzard={id="blizzard",spellId=blizzardId,modifierProvenance=stats.provenance,kind="damage",schoolMask=16,
+                spellPowerCoefficient=0,castMs=0,gcdMs=spell.gcdMs,cooldownMs=0,min=0,max=0,hit=stats.hit,crit=stats.crit,
+                critMultiplier=1.5,costs={mana=spell.mana},gains={},maxRangeYards=spell.range,areaDamage=true,tickOnly=true,
+                channel={spellId=1279949,schoolMask=16,intervalMs=spell.intervalMs,ticks=spell.durationMs/spell.intervalMs,
+                    min=tick,max=tick,hit=stats.hit,crit=stats.crit,critMultiplier=1.5,
+                    spellPowerCoefficient=spell.coefficient,powerTiming="dynamic"}}
+            shield.aura.damageMultiplier[blizzardId]=barrierMultiplier
+            profile.actions[#profile.actions+1]=blizzard
+        end
         for _,talent in ipairs(talents.unresolved) do
             if talent.field=="arcaneConcentration" then
                 local clear=ns.SpellMechanicData.frost.clearcasting
@@ -208,8 +231,18 @@ local function buildProfile(snapshot,stats,encounter,withChill)
                     action.freeManaAura="clearcasting"
                     action.procs=action.procs or (action.proc and {action.proc} or {})
                     action.proc=nil
-                    table.insert(action.procs,{trigger="hit",chance=chance,icdMs=clear.icdMs,action="clearcasting",group="mage_clearcast"})
+                    table.insert(action.procs,{trigger="hit",chance=chance,icdMs=clear.icdMs,action="clearcasting",
+                        group="mage_clearcast",oncePerTimestamp=true})
                 end
+                if blizzard then
+                    blizzard.freeManaAura="clearcasting"
+                    blizzard.procs=blizzard.procs or {}
+                    table.insert(blizzard.procs,{trigger="hit",chance=chance,icdMs=clear.icdMs,action="clearcasting",
+                        group="mage_clearcast",phase="channelStart",oncePerTimestamp=true})
+                end
+            elseif talent.field=="improvedBlizzard" and blizzard then
+                blizzard.procs=blizzard.procs or {}
+                table.insert(blizzard.procs,{trigger="hit",chance=bolt.procs[2].chance,icdMs=0,action="fingersOfFrost"})
             end
         end
         profile.context.noIncomingDamage=true
@@ -227,21 +260,23 @@ function M.build(snapshot,stats,encounter)
     return buildProfile(snapshot,stats,encounter,false)
 end
 
-local mageRace60={Human={spiritMultiplier=1.1,spellCritPct=1},Gnome={intellectOffset=3,manaMultiplier=1.05}}
+local mageRace60={Human={spiritMultiplier=1.1,spellCritPct=1},Gnome={intellectOffset=3,manaMultiplier=1.05},
+    Dwarf={intellectOffset=-1,spiritOffset=-1,spellHitPct=1}}
 
 local function deriveMage60(equipment,miss,buffs,racial)
     local gear=equipment.stats
     local base={intellect=125,spirit=120,mana=1213,critPct=.2,critPctPerIntellect=.0168}
     local intellect=base.intellect+(racial.intellectOffset or 0)+(gear.intellect or 0)
         +(buffs.selfBuffs.intellect or 0)+(buffs.externalBuffs.intellect or 0)
-    local spirit=(base.spirit+(gear.spirit or 0))*(racial.spiritMultiplier or 1)
+    local spirit=(base.spirit+(racial.spiritOffset or 0)+(gear.spirit or 0))*(racial.spiritMultiplier or 1)
     return {provenance="base_without_talents",spellPower=gear.spellPower or 0,
-        hit=math.min(1,1-miss+(gear.hitRating or 0)/1000),
-        crit=(base.critPct+(racial.spellCritPct or 0)+intellect*base.critPctPerIntellect)/100,
+        hit=math.min(1,1-miss+(gear.hitRating or 0)/1000+(racial.spellHitPct or 0)/100),
+        crit=(base.critPct+(racial.spellCritPct or 0)+intellect*base.critPctPerIntellect+(gear.critRating or 0)/14)/100,
         castHaste=1,baseMana=base.mana,mana=(base.mana-280+15*intellect)*(racial.manaMultiplier or 1),
         castingRegen=0,idleRegen=6.25+spirit/8},
         {base=base,racial={spiritMultiplier=racial.spiritMultiplier,spellCritPct=racial.spellCritPct,
-            intellectOffset=racial.intellectOffset,manaMultiplier=racial.manaMultiplier},
+            intellectOffset=racial.intellectOffset,manaMultiplier=racial.manaMultiplier,
+            spiritOffset=racial.spiritOffset,spellHitPct=racial.spellHitPct},
             equipment=gear,selfBuffs=buffs.selfBuffs,externalBuffs=buffs.externalBuffs,
             activeBuffs=buffs.active,derived={intellect=intellect,spirit=spirit}}
 end
@@ -252,6 +287,12 @@ function M.buildCapturePair(snapshot,bag,slot,encounter)
         return nil,"unsupported_reference_identity"
     end
     if type(encounter)~="table" then return nil,"invalid_reference_encounter" end
+    if encounter.oracleRotation and (character.race~="Human" or encounter.frostPolicy~="frost_movement_reference") then
+        return nil,"unsupported_oracle_frost_identity"
+    end
+    if character.race=="Dwarf" and (encounter.mobType~="Humanoid" or encounter.oracleRotation) then
+        return nil,"unsupported_dwarf_encounter"
+    end
     local buffs,buffError=ns.BuffModel.resolve(snapshot,encounter.buffPolicy,encounter.externalBuffs)
     if not buffs then return nil,buffError end
     if encounter.frostPolicy~=nil and encounter.frostPolicy~="winter_chill_reference"

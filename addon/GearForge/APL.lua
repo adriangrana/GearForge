@@ -22,7 +22,7 @@ function M.compile(profile)
             return
         end
         assert(type(node)=="table","invalid APL value")
-        if node.kind=="resource" or node.kind=="resourcePct" then
+        if node.kind=="resource" or node.kind=="resourcePct" or node.kind=="resourceDeficit" then
             assert(profile.resources[node.id],"unknown APL resource")
         elseif node.kind=="casting" then
             assert(profile.pickAtHardcastEnd==true and actions[node.id],"unimplemented casting read")
@@ -80,10 +80,11 @@ local function value(node,state)
     if kind=="timeMs" then return state.now,1,math.huge end
     if kind=="remainingMs" then return state.durationMs-state.now,-1,math.huge end
     if kind=="targetCount" then return state.targetCount,0,math.huge end
-    if kind=="resource" or kind=="resourcePct" then
+    if kind=="resource" or kind=="resourcePct" or kind=="resourceDeficit" then
         local pool=state.pools[node.id]
         local current=state.resources[node.id]
         local slope,boundary=state.resourceModel:slope(node.id)
+        if kind=="resourceDeficit" then return pool.max-current,-slope,boundary end
         local scale=kind=="resourcePct" and (pool.max>0 and 100/pool.max or 0) or 1
         return current*scale,slope*scale,boundary
     end
@@ -241,7 +242,8 @@ function M.fromUpstream(rotation,profile)
         local registry=auras
         if node.sourceUnit~=nil then
             fields(node.sourceUnit,{type=true})
-            assert(node.sourceUnit.type=="CurrentTarget" and (profile.targetCount or 1)==1,"unsupported APL aura unit")
+            assert(node.sourceUnit.type=="CurrentTarget" and ((profile.targetCount or 1)==1 or profile.clusteredBossTargets),
+                "unsupported APL aura unit")
             registry=targetAuras
         end
         assert(not node.includeReactionTime or (allowReaction and profile.reactionMs~=nil),"unsupported APL aura reaction")
@@ -353,7 +355,7 @@ function M.fromUpstream(rotation,profile)
                     fields(action.groupReference,{groupName=true})
                     local name=action.groupReference.groupName
                     assert(groups[name] and not activeGroups[name],"missing or recursive upstream APL group")
-                    local unreachable=profile.context and profile.context.oracleFrostMatrix and name=="AOE"
+                    local unreachable=profile.context and profile.context.oracleFrostMatrix and not profile.clusteredBossTargets and name=="AOE"
                         and guard and guard.op=="gte" and type(guard.left)=="table" and guard.left.kind=="targetCount"
                         and guard.right==3 and profile.targetCount==1
                     if not unreachable then
@@ -364,8 +366,7 @@ function M.fromUpstream(rotation,profile)
                     assert(profile.autocastManaGems==true and profile.resources.mana,"unconfigured upstream autocast")
                     for _,candidate in ipairs(profile.actions) do
                         if candidate.manaRestore then
-                            local fits={op="lte",left={kind="resource",id="mana"},
-                                right=profile.resources.mana.max-candidate.manaRestore.max}
+                            local fits={op="gte",left={kind="resourceDeficit",id="mana"},right=candidate.manaRestore.max}
                             policy[#policy+1]={action=candidate.id,condition=guard and {op="and",args={guard,fits}} or fits}
                         end
                     end

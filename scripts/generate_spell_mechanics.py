@@ -21,9 +21,11 @@ def item_effects(raw):
     if effect["buffId"] != 23271 or set(effect["scalingOptions"]) != {"0"}:
         raise ValueError("Unexpected on-use effect")
     result = {18820: {"requiredLevel": item["reqLvl"], "effect": effect}}
-    for item_id, slot, armor in ((22403, 2, None), (18814, 2, None), (10041, 1, 1)):
+    for item_id, item_type, slot, armor in ((22403, 2, 2, None), (18814, 2, 2, None), (10041, 1, 1, 1),
+                                            (10019, 7, 10, 1), (10021, 5, 5, 1), (272411, 4, 15, 1),
+                                            (18405, 8, 6, 1)):
         row = next(row for row in catalog["items"] if row["id"] == item_id)
-        if (row["type"] != slot or row.get("armorType") != armor or set(row["scalingOptions"]) != {"0"}
+        if (row["type"] != item_type or row.get("armorType") != armor or set(row["scalingOptions"]) != {"0"}
                 or any(row.get(field) for field in ("itemEffects", "setName", "randomSuffixOptions", "classAllowlist"))):
             raise ValueError(f"Unsupported properties in static item {item_id}")
         base = row["scalingOptions"]["0"]
@@ -76,7 +78,7 @@ def render(raw, sources, reference, items):
     spell_ids.update(spell for spell, lines in rows.items()
                      if class_flags(lines[0])["family"] == 3
                      and any("Type: dbcenums.E_SCHOOL_DAMAGE," in line for line in lines))
-    spell_ids.update((172, 6222, 6223, 7648, 11671, 11672, 25311))
+    spell_ids.update((172, 6222, 6223, 7648, 10187, 11671, 11672, 25311))
     curves = {int(spell): curve_rows(values) for spell, values in
               re.findall(r"^\s*(\d+):\s*(\{\{[^\n]+\}\}),", text.split("var generatedCurves")[1], re.MULTILINE)}
     talents = {}
@@ -139,6 +141,13 @@ def render(raw, sources, reference, items):
         frost["barrier"]["damageMultiplier"] *= 1 + value/100
     frost["directVariance"] = {spell: float(num(next(line for line in rows[spell] if "E_SCHOOL_DAMAGE," in line), "Variance"))
                                for spell in (10181, 10161, 1240047)}
+    blizzard, tick = rows[10187], rows[1279949]
+    tick_effect = next(line for line in tick if "E_SCHOOL_DAMAGE," in line)
+    frost["blizzard"] = {key: int(num(blizzard[0], field)) for key, field in
+                          (("durationMs", "DurationMs"), ("gcdMs", "GCDMs"), ("range", "MaxRange"))}
+    frost["blizzard"].update(intervalMs=int(num(next(line for line in blizzard if "A_PERIODIC_DUMMY," in line), "PeriodMs")),
+                              mana=int(num(next(line for line in blizzard if "Powers: []Power{" in line), "Cost")),
+                              base=int(num(tick_effect, "BasePoints")), coefficient=float(num(tick_effect, "SPCoef")))
     evocation = rows[12051]
     frost["evocation"] = {key: int(num(evocation[0], field)) for key, field in
                            (("durationMs", "DurationMs"), ("gcdMs", "GCDMs"), ("cooldownMs", "CooldownMs"))}

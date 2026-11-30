@@ -3,7 +3,7 @@ local M={}
 ns.EquipmentModel=M
 
 local statNames={["2"]="stamina",["3"]="intellect",["4"]="healingPower",["5"]="spellPower",["13"]="spirit",
-    ["17"]="hitRating",["27"]="armor"}
+    ["17"]="hitRating",["18"]="critRating",["27"]="armor"}
 local function integer(value,minimum,maximum)
     return type(value)=="number" and value>=minimum and value<=maximum and value%1==0
 end
