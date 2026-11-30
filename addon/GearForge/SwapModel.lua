@@ -51,7 +51,8 @@ function M.intellect(stats)
     local v=stats.ITEM_MOD_INTELLECT_SHORT or 0
     return finite(v) and v or nil
 end
--- The client function returns the spell-crit contribution for a given intellect.
+-- The client function returns a fractional spell-crit contribution (0.01 = 1%).
+-- Convert to percentage points before combining with rating and character-sheet crit.
 -- Effective intellect is assumed to change by the raw item delta; multiplicative
 -- attribute buffs/talents and rounding after an actual equip are not modeled.
 function M.intellectCrit(current,delta,convert)
@@ -60,7 +61,7 @@ function M.intellectCrit(current,delta,convert)
     if type(convert)~="function" then return nil end
     local ok,a=pcall(convert,4,current)
     local ok2,b=pcall(convert,4,current+delta)
-    if not ok or not ok2 or not finite(a) or not finite(b) or a<0 or b<0 or a>100 or b>100 then return nil end
+    if not ok or not ok2 or not finite(a) or not finite(b) or a<0 or b<0 or a>1 or b>1 then return nil end
     if (delta>0 and b<a) or (delta<0 and b>a) then return nil end
-    return b-a
+    return (b-a)*100
 end

@@ -160,6 +160,8 @@ local function append(tooltip)
                 r.replaces=#names>0 and table.concat(names," + ") or tr("Ranura vacía","Empty slot")
                 r.partner=case.partner and (case.partner.name or case.partner.link)
                 r.intResolved=intCrit~=nil
+                r.intDelta=di
+                r.intCrit=intCrit
                 results[#results+1]=r
             end
         end
@@ -178,9 +180,11 @@ local function append(tooltip)
         return (a.partner or a.replaces)<(b.partner or b.replaces)
     end)
     local intIncomplete=false
+    local anyIntChange=false
     for index,r in ipairs(results) do
         if index>4 then break end
         if not r.intResolved then intIncomplete=true end
+        if r.intDelta and r.intDelta~=0 then anyIntChange=true end
         if r.partner then tooltip:AddLine(tr("Con: ","With: ")..r.partner,1,.96,.87,true) end
         tooltip:AddLine(tr("Sustituye: ","Replaces: ")..r.replaces,1,.96,.87,true)
         tooltip:AddDoubleLine(tr("DPS directo alternativo","Alternative direct DPS"),string.format("%.2f",r.alternative),1,.96,.87,1,1,1)
@@ -190,7 +194,8 @@ local function append(tooltip)
         tooltip:AddDoubleLine(tr("Cambio parcial","Partial change"),string.format("%+.2f DPS (%+.2f%%)",r.delta,r.percent),1,.96,.87,red,green,blue)
     end
     if #results>4 then tooltip:AddLine(tr("Combinaciones adicionales: ","Additional combinations: ")..(#results-4),1,.96,.87) end
-    if intIncomplete then tooltip:AddLine(tr("Cambio de intelecto no calculado.","Intellect change not calculated."),1,.93,.75,true) end
+    if intIncomplete then tooltip:AddLine(tr("Cambio de intelecto no calculado.","Intellect change not calculated."),1,.93,.75,true)
+    elseif anyIntChange then tooltip:AddLine(tr("Incluye crítico por intelecto (estimado).","Includes estimated intellect crit."),1,.96,.87,true) end
     tooltip:AddLine(tr("Parcial: sin rotación, maná ni efectos especiales.",
         "Partial: no rotation, mana or special effects."),1,.93,.75,true)
     tooltip:AddLine(tr("Sin resistencias ni multiplicadores de atributos/talentos.","No resistance or attribute/talent multipliers."),1,.93,.75,true)

@@ -17,10 +17,12 @@ assert(m.delta(cases[2],equipped,new,function(k) return stats[k] end,m.intellect
 local reversed=m.cases({link="orb",loc="INVTYPE_HOLDABLE"},equipped,bags,false,46)
 assert(#reversed==1 and reversed[1].partner.link=="dagger")
 assert(m.delta(cases[2],equipped,new,function() return nil end,m.intellect)==nil)
-local function convert(stat,value) assert(stat==4);return value*.02 end
+local function convert(stat,value) assert(stat==4);return value*.0002 end
 assert(math.abs(m.intellectCrit(167,10,convert)-.2)<1e-8)
 assert(math.abs(m.intellectCrit(167,-10,convert)+.2)<1e-8)
 assert(m.intellectCrit(167,0,nil)==0)
 assert(m.intellectCrit(167,10,nil)==nil)
 assert(m.intellectCrit(167,10,function() error("unavailable") end)==nil)
+assert(math.abs(m.intellectCrit(167,4,convert)-.08)<1e-8)
+assert(m.intellectCrit(167,10,function() return 3 end)==nil)
 print("swap model tests passed")

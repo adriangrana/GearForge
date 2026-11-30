@@ -113,3 +113,7 @@ The automatic single-spell benchmark includes expected ordinary magical hit and 
 ### 0.1.16-alpha
 
 When replacing a two-hander, native tooltips now evaluate the hovered one-hand candidate alone and alongside structurally compatible complementary items captured in bags. Hovering a held off-hand can likewise consider a main-hand partner. At most four partial results are shown, with explicit companion names; class/unique/proficiency and special effects remain unverified. Item intellect deltas are projected into spell crit through the client `GetSpellCritChanceFromStat(4, value)` when available, using live effective intellect plus raw item delta. Missing API or invalid response is explicitly marked as intellect not calculated. Attribute multipliers, talents and item effects remain unmodeled. No automatic equip or full DPS claim. Run `lua tests/test_swap_model.lua`.
+
+### 0.1.17-alpha
+
+Correct intellect-to-spell-crit conversion: the client API returns a fraction, while the outcome model uses percentage points. Multiply the difference by 100. This matches the API usage in Narcissus's Camelot stat sheet (https://github.com/Peterodox/Narcissus/blob/master/Narcissus/Modules/CharacterFrame/StatSheet/Data_Camelot.lua); Forever live verification remains necessary. The tooltip explicitly identifies projected intellect crit when present. Full talent and rotation modeling remain required.
