@@ -1,5 +1,12 @@
 # Validation Report
 
+## Automatic Partial Performance
+
+- Forever, user-reported on the previous build: level-48 Scourge Mage, no talent blockers, six Frostbolt casts in 15 seconds. Integration accepted; no measured damage validation.
+- `python -B scripts/test_lua.py tests/test_preview_tooltip.lua tests/test_leveling_policy.lua tests/test_performance_compare.lua tests/test_talent_inventory.lua`: end-to-end mocked hover with the native runner, catalog projection, action breakdown, cached results, cancellation and intellect rejection. Synthetic Mage inputs cover every level 1-60: executable Frostbolt at 4-60 and Fire Blast priority at 6-60 when captured and supported. This does not observe HP, resources or damage on a live target.
+- The shared dispatcher now has 29 candidate effect rows, up from 23. Five new component tests verify source masks and numeric cast or mana cost changes for Divine Fury, Starlight Wrath, Convection, Efficiency and Benediction. These tests are not full class profiles.
+- Release checks: `python -B scripts/test_lua.py` (25 scripts); `python -B -m unittest discover -s tests -v` with `GEARFORGE_WOWSIMCLI` set to the pinned CLI (47 tests, no skips); `python -B scripts/package.py`; `python -B -m zipfile -t dist/GearForge-0.1.21-experimental.zip`; `git diff --check`. The ZIP contains runtime and license files only.
+
 ## Talent Effect Inventory
 
 `python -B scripts/test_lua.py tests/test_talent_inventory.lua tests/test_leveling_policy.lua` inventories 467 definitions across nine classes and 776 source effects. It classifies 401 effects by source semantics; 375 still need a category determined from specific logic. Classification is not execution coverage (23 rows map to the static dispatcher, separately from class/proc bindings). The fixture generates 11,928 synthetic identity, observed-stat and talent-resolver inputs for levels 1-60 and 56 pinned class/race pairs. It is not a legal-build or DPS matrix. The reported level-48 Frost build verifies range, radius and Chill exclusions separately, including negative cases. Bane exercises the shared static and observed dispatch paths outside Mage.
@@ -10,7 +17,7 @@ The second live report identified Winter's Chill as the next blocker. `python -B
 
 ## First Forever Capture Follow-up
 
-User-observed: level-48 Scourge Mage, 17 equipped pieces, 54 bag entries, captured talents, Frostbolt 10179 and Fireball 10149. The stale 0.1.19 title and Ice Barrier rejection were reproduced from the runtime paths. The synthetic regression uses the observed identity and spell IDs, not private captures or the player's complete build. It checks Ice Barrier exclusion, threat exclusion, preserved cast time and mana cost, Ice Shards application, and rejection of unmodeled Fingers of Frost. The metadata test covers both client APIs using the TOC version. These fixes still need a client retest; the modeled damage is not live-validated.
+User-observed: level-48 Scourge Mage, 17 equipped pieces, 54 bag entries, captured talents, Frostbolt 10179 and Fireball 10149. The stale 0.1.19 title and Ice Barrier rejection were reproduced from the runtime paths. The synthetic regression uses the observed identity and spell IDs, not private captures or the player's complete build. It checks Ice Barrier exclusion, threat exclusion, preserved cast time and mana cost, Ice Shards application, and rejection of unmodeled Fingers of Frost at that checkpoint. The metadata test covers both client APIs using the TOC version. The later client retest confirms integration, not the modeled damage.
 
 ## Native Leveling Foundation
 

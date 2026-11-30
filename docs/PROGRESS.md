@@ -1,5 +1,11 @@
 # Progress
 
+## Automatic Partial Performance (0.1.21-experimental)
+
+Forever integration report: the level-48 Scourge Mage completed the partial Frostbolt trial with no talent blockers and six casts in 15 seconds. This verifies client integration and observed cast count, not damage accuracy. The diagnostic window is unchanged in this release.
+
+Normal item hover can now compare observed and projected stats for a supported static single-slot swap. It runs 96 paired trials in the cooperative runner and shows damage, DPS by ability and the paired 95% delta interval. When Fire Blast is supported it takes priority when ready and affordable; otherwise the tooltip identifies the Frostbolt-only result. The interval quantifies sampling error, not model accuracy. A changed unsupported stat or item effect gives no performance number. See [limitations](KNOWN_LIMITATIONS.md).
+
 ## Native Leveling Foundation (0.1.20-experimental)
 
 The talent inventory now classifies all available source rows or marks them for specific logic, independently of implementation. The fixed Frostbolt trial explains Arctic Reach and Permafrost relevance using geometry and Chill semantics rather than treating learned talents as universally required. Unsupported relevant rows still block. Automatic item hover remains a static catalog comparison; no new performance claims were enabled.

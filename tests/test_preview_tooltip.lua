@@ -9,11 +9,15 @@ UnitLevel=function() return 60 end
 GetInventoryItemID=function() return equipped and tonumber(equipped:match("^item:(%d+)")) end
 GetInventoryItemLink=function() return equipped end
 GetItemInfo=function() return "Test item",nil,nil,78,60,nil,nil,nil,"INVTYPE_NECK" end
-local callback,lines
-GameTooltip={HookScript=function(self,event,handler) callback=handler end,
+local callback,cleared,lines
+GameTooltip={HookScript=function(self,event,handler)
+        if event=="OnTooltipCleared" then cleared=handler else callback=handler end
+    end,IsShown=function() return true end,
     GetName=function() end,GetItem=function() return "Test item",hovered end,Show=function() end,
     AddLine=function(self,label) lines[label]=true end,AddDoubleLine=function(self,label,value) lines[label]=value end}
-for _,name in ipairs({"SpellMechanicData","EquipmentModel","DirectSpellData","SpellModel","PreviewProfile","PreviewTooltip"}) do
+for _,name in ipairs({"SpellMechanicData","EquipmentModel","DirectSpellData","SpellModel","PreviewProfile","PreviewTooltip",
+    "MagicOutcome","TalentData","TalentResolver","TalentEffects","CharacterStats","RatingModel","FrostReference",
+    "EventQueue","ResourceModel","APL","CombatKernel","PerformanceCompare","SimulationRunner"}) do
     assert(loadfile("addon/GearForge/"..name..".lua"))("GearForge",ns)
 end
 ns.PreviewTooltip.refresh({character={level=60},equipped={{id=22403,slot=2,location="equipped",itemLevel=61,
@@ -30,6 +34,34 @@ hovered="item:18820::::::::60::::0"
 lines={}
 callback(GameTooltip)
 assert(lines["Unsupported item or set effect."] and not lines["Spell power"])
+hovered="item:23125::::::::60::::0"
+GetItemInfo=function() return "Test item",nil,nil,60,55,nil,nil,nil,"INVTYPE_NECK" end
+ns.simulations=ns.SimulationRunner.new({clock=function() return 0 end})
+local snapshot={character={class="MAGE",race="Human",level=60},equipped={},talentStatus="ok",talents={},
+    spellbook={status="captured",schools={["3"]={power=70,critPct=5},["5"]={power=70,critPct=5}},
+    resources={["0"]={maximum=5000}},stats={spellHitPct=0,spellHitModifier=0,spellHitRatingPct=0,hastePct=0},
+    manaRegen={outOfCastingPerSecond=10,whileCastingPerSecond=0},entries={
+        {id=10181,passive=false,castTimeMs=3000,costStatus="captured",costs={{type=0,cost=260}}},
+        {id=10199,passive=false,castTimeMs=0,costStatus="captured",costs={{type=0,cost=340}}}}}}
+ns.PreviewTooltip.refresh(snapshot)
+local function drain()
+    for step=1,1000 do ns.simulations:tick() end
+end
+lines={};callback(GameTooltip)
+assert(lines["Spell power"]=="+22" and not lines["DPS delta (95% CI)"])
+cleared();lines={};drain()
+assert(not next(lines),"cleared tooltip received a stale result")
+callback(GameTooltip);drain()
+assert(lines["GearForge | Partial performance"] and lines["DPS delta (95% CI)"])
+assert(lines["Frostbolt (DPS)"] and lines["Fire Blast (DPS)"] and lines["Simulated damage: current / alternate"])
+assert(lines["Frostbolt (damage)"] and lines["Fire Blast (damage)"])
+cleared();lines={};callback(GameTooltip)
+assert(lines["DPS delta (95% CI)"],"repeated hover must use the finished result")
+cleared();lines={}
+hovered="item:18814::::::::60::::0"
+GetItemInfo=function() return "Test item",nil,nil,78,60,nil,nil,nil,"INVTYPE_NECK" end
+callback(GameTooltip);drain()
+assert(lines["Intellect"]=="+7" and not lines["DPS delta (95% CI)"])
 print("automatic catalog tooltip tests passed")
 end
 

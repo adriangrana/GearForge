@@ -291,8 +291,47 @@ function M.build(snapshot,stats,encounter)
     return buildProfile(snapshot,stats,encounter,false)
 end
 
-function M.buildLeveling(snapshot)
-    local stats,reason=ns.CharacterStats.observe(snapshot)
+local fireBlastRanks={2136,2137,2138,8412,8413,10197,10199}
+local function fireBlast(snapshot,stats,hit)
+    local id,reason=ns.SpellModel.learnedRank(snapshot,fireBlastRanks)
+    if not id then return nil,reason end
+    local fire=stats.schools[3]
+    local raw=ns.DirectSpellData[id]
+    local mechanic=ns.SpellMechanicData.spells[id]
+    if not fire or not bounded(fire.power,0,1e6) or not bounded(fire.critPct,0,100) then
+        return nil,"unsupported_fire_stats"
+    end
+    local direct=ns.SpellModel.direct(id,stats.level,fire.power,stats.attackPower)
+    if not direct or raw[10]~=0 or raw[13]~=1 or not mechanic or mechanic.categoryCooldownMs~=8000 then
+        return nil,"unsupported_fire_blast_rank"
+    end
+    local captured
+    for _,entry in pairs(snapshot.spellbook.entries) do
+        if entry.id==id and entry.passive==false then
+            if captured then return nil,"ambiguous_leveling_spell" end
+            captured=entry
+        end
+    end
+    local costs=captured and captured.costs
+    if not captured or captured.castTimeMs~=0 or captured.costStatus~="captured" or type(costs)~="table" then
+        return nil,"missing_leveling_spell_timing"
+    end
+    local key,cost=next(costs)
+    if type(cost)~="table" or cost.type~=0 or not bounded(cost.cost,0,1e6) or next(costs,key)
+        or (cost.minCost~=nil and cost.minCost~=0 and cost.minCost~=cost.cost) then
+        return nil,"unsupported_leveling_cost"
+    end
+    return {id="fireBlast",spellId=id,kind="damage",modifierProvenance=stats.provenance,schoolMask=raw[1],
+        spellPowerCoefficient=direct.spellPowerCoefficient,
+        castMs=0,gcdMs=raw[11],cooldownMs=mechanic.categoryCooldownMs,min=direct.mean,max=direct.mean,
+        directVariance=raw[9],hit=hit,crit=fire.critPct/100,critMultiplier=1.5,
+        costTiming="completion",costs={mana=cost.cost},gains={}}
+end
+
+local function buildLeveling(snapshot,delta,adaptive)
+    local stats,reason
+    if delta then stats,reason=ns.CharacterStats.projectObserved(snapshot,delta)
+    else stats,reason=ns.CharacterStats.observe(snapshot) end
     if not stats then return nil,reason end
     if stats.class~="MAGE" then return nil,"unsupported_class" end
     local talents=ns.TalentResolver.inspect(snapshot)
@@ -351,8 +390,19 @@ function M.buildLeveling(snapshot)
         attachFingers(profile.actions[1],proc,ranksByTalent.frostbite)
         profile.actions[#profile.actions+1]=aura
     end
+    local damagingActions={profile.actions[1]}
+    if adaptive then
+        local blast
+        blast,reason=fireBlast(snapshot,stats,profile.actions[1].hit)
+        if not blast then return nil,reason end
+        if blast.costs.mana>mana.maximum then return nil,"fire_blast_exceeds_mana_pool" end
+        profile.context.scope="partial_leveling_frostbolt_fire_blast"
+        profile.actions[#profile.actions+1]=blast
+        damagingActions[#damagingActions+1]=blast
+        table.insert(profile.apl,1,{action=blast.id})
+    end
     for _,talent in ipairs(talents.unresolved) do
-        if talent.field=="arcaneConcentration" then bindClearcasting(profile,talent,{profile.actions[1]}) end
+        if talent.field=="arcaneConcentration" then bindClearcasting(profile,talent,damagingActions) end
     end
     ns.TalentEffects.apply(profile,snapshot,true)
     local pending,seen={},{}
@@ -363,6 +413,24 @@ function M.buildLeveling(snapshot)
     table.sort(pending)
     if #pending>0 then return nil,"unsupported_leveling_talent",table.concat(pending,", "),profile.talentCoverage end
     return profile
+end
+
+function M.buildLeveling(snapshot,delta)
+    return buildLeveling(snapshot,delta,false)
+end
+
+function M.buildLevelingPair(snapshot,delta)
+    local fallbackReason
+    for _,adaptive in ipairs({true,false}) do
+        local baseline,reason,detail=buildLeveling(snapshot,nil,adaptive)
+        if baseline then
+            local alternative,reason=buildLeveling(snapshot,delta,adaptive)
+            if not alternative then return nil,reason end
+            return baseline,alternative,fallbackReason
+        end
+        fallbackReason=detail or reason
+    end
+    return nil,fallbackReason
 end
 
 function M.formatLeveling(snapshot)

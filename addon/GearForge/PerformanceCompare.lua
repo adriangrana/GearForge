@@ -57,6 +57,10 @@ function M.newJob(baseline,alternative,iterations,seed)
     for k in pairs(alternative.resources) do assert(baseline.resources[k],"resource pools differ") end
     local baselineTrial,alternativeTrial=ns.CombatKernel.trialFactory(baseline),ns.CombatKernel.trialFactory(alternative)
     local job={done=0,total=iterations,seed=seed,status="pending",metrics={}}
+    local damageByAction={}
+    for _,action in ipairs(baseline.actions) do
+        if action.kind=="damage" then damageByAction[action.id]={baseline=0,alternative=0} end
+    end
     local trial,baselineResult
     for _,k in ipairs({"dps","hps"}) do job.metrics[k]={baseline=0,alternative=0,delta=0,m2=0} end
     function job:stepEvents(count)
@@ -87,6 +91,11 @@ function M.newJob(baseline,alternative,iterations,seed)
                         m.delta=m.delta+change/self.done
                         m.m2=m.m2+change*(delta-m.delta)
                     end
+                    for id,amount in pairs(damageByAction) do
+                        local before,after=a.actions[id],b.actions[id]
+                        amount.baseline=amount.baseline+((before and before.total or 0)-amount.baseline)/self.done
+                        amount.alternative=amount.alternative+((after and after.total or 0)-amount.alternative)/self.done
+                    end
                 end
             end
         end
@@ -108,7 +117,10 @@ function M.newJob(baseline,alternative,iterations,seed)
     end
     function job:result()
         assert(self.status=="complete","job incomplete")
-        local out={status="synthetic_only",iterations=self.done,seed=seed,metrics={}}
+        local out={status="synthetic_only",iterations=self.done,seed=seed,metrics={},damageByAction={}}
+        for id,amount in pairs(damageByAction) do
+            out.damageByAction[id]={baseline=amount.baseline,alternative=amount.alternative}
+        end
         for k,m in pairs(self.metrics) do
             local se=self.done>1 and math.sqrt(math.max(0,m.m2/(self.done-1))/self.done) or nil
             local degrees=self.done-1

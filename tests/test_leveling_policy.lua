@@ -1,6 +1,6 @@
 local ns={}
 for _,file in ipairs({"DirectSpellData","SpellModel","MagicOutcome","TalentData","TalentResolver","SpellMechanicData","TalentEffects","CharacterStats",
-    "LevelingPolicy","FrostReference","EventQueue","ResourceModel","APL","CombatKernel"}) do
+    "LevelingPolicy","FrostReference","EventQueue","ResourceModel","APL","CombatKernel","RatingModel","PerformanceCompare"}) do
     assert(loadfile("addon/GearForge/"..file..".lua"))("GearForge",ns)
 end
 local function capture(class,race,level,...)
@@ -118,6 +118,33 @@ frost.spellbook.stats.spellHitRatingPct=1
 frost.spellbook.stats.spellHitPct=3
 local measured=assert(ns.FrostReference.buildLeveling(frost))
 assert(math.abs(measured.actions[1].hit-.99)<1e-8)
+local projected=assert(ns.FrostReference.buildLeveling(frost,{spellPower=25,hitRating=-10,critRating=14}))
+assert(math.abs(projected.actions[1].hit-.98)<1e-8)
+assert(math.abs(projected.actions[1].crit-measured.actions[1].crit-.01)<1e-8)
+local powerOnly=assert(ns.FrostReference.buildLeveling(frost,{spellPower=25}))
+local paired=ns.PerformanceCompare.newJob(measured,powerOnly,31,12345)
+while not paired:step(25) do end
+assert(paired:result().metrics.dps.deltaCI95.low>0)
+assert(ns.FrostReference.buildLeveling(frost).actions[1].min==measured.actions[1].min)
+local noProjection,why=ns.FrostReference.buildLeveling(frost,{intellect=1})
+assert(not noProjection and why=="unsupported_stat_projection")
+frost.spellbook.schools["3"]={power=0,critPct=1}
+frost.spellbook.entries[3]={id=10197,passive=false,castTimeMs=0,costStatus="captured",costs={{type=0,cost=310}}}
+local oldMana=frost.spellbook.resources["0"].maximum
+frost.spellbook.resources["0"].maximum=5000
+local fallbackProfile,_,fallbackReason=ns.FrostReference.buildLevelingPair(frost,{spellPower=25})
+assert(fallbackProfile.apl[1].action=="frostbolt" and fallbackReason=="incineration")
+local fireTalent=table.remove(frost.talents,4)
+local adaptive,adaptiveSwap,fallback=ns.FrostReference.buildLevelingPair(frost,{spellPower=25})
+assert(adaptive and adaptiveSwap and adaptive.apl[1].action=="fireBlast",fallback or adaptiveSwap)
+local adaptiveResult=ns.CombatKernel.simulate(adaptive,42)
+assert(adaptiveResult.actions.fireBlast.casts==2 and adaptiveResult.actions.frostbolt.casts>0)
+assert(adaptiveSwap.actions[#adaptiveSwap.actions].min>adaptive.actions[#adaptive.actions].min)
+frost.spellbook.resources["0"].maximum=oldMana
+local manaLimited=ns.CombatKernel.simulate(assert(ns.FrostReference.buildLevelingPair(frost,{spellPower=25})),42)
+assert(not manaLimited.actions.fireBlast and manaLimited.actions.frostbolt.casts>0)
+frost.spellbook.entries[3]=nil
+table.insert(frost.talents,4,fireTalent)
 frost.talents[#frost.talents+1]={definitionId=135300,rank=2}
 frost.talents[#frost.talents+1]={definitionId=135306,rank=3}
 local geometry=assert(ns.FrostReference.buildLeveling(frost))
@@ -140,6 +167,36 @@ local matrix={
     {50,10180,{{135293,3},{135294,2},{135292,1},{135296,1}}},
     {60,10181,{{135293,5},{135294,2},{135298,3},{135340,5},{135292,1}}},
 }
+local function latest(level,ladder)
+    local rank
+    for _,id in ipairs(ladder) do if ns.DirectSpellData[id][2]<=level then rank=id end end
+    return rank
+end
+local function entry(id)
+    return {id=id,passive=false,castTimeMs=ns.DirectSpellData[id][10],costStatus="captured",
+        costs={{type=0,cost=ns.SpellMechanicData.spells[id].powers[1].cost}}}
+end
+local frostRanks={116,205,837,7322,8406,8407,8408,10179,10180,10181,25304}
+local blastRanks={2136,2137,2138,8412,8413,10197,10199}
+for level=1,60 do
+    local snapshot=capture("MAGE","Human",level)
+    snapshot.talentStatus="ok";snapshot.talents={}
+    local book=snapshot.spellbook
+    book.schools={["5"]={power=level,critPct=4},["3"]={power=level,critPct=4}}
+    book.resources={["0"]={maximum=5000}}
+    book.stats={spellHitPct=0,spellHitModifier=0,spellHitRatingPct=0,hastePct=0}
+    book.manaRegen={outOfCastingPerSecond=10,whileCastingPerSecond=0}
+    local frostRank,blastRank=latest(level,frostRanks),latest(level,blastRanks)
+    if frostRank then book.entries[1]=entry(frostRank) end
+    if blastRank then book.entries[2]=entry(blastRank) end
+    local before,after=ns.FrostReference.buildLevelingPair(snapshot,{spellPower=10})
+    if not frostRank then assert(not before and after=="rank_not_learned")
+    else
+        assert(before and before.actions[1].spellId==frostRank and before.talentCoverage.effectsComplete)
+        local simulated=ns.CombatKernel.simulate(after,42)
+        assert(simulated.actions.frostbolt.casts>0 and (simulated.actions.fireBlast~=nil)==(blastRank~=nil))
+    end
+end
 for _,race in ipairs({"Scourge","Gnome","Skyborne","Human"}) do
     local starter=capture("MAGE",race,1,133)
     starter.talents={}

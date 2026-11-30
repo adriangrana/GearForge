@@ -1,4 +1,4 @@
--- Read-only live item tooltip, opt-in and explicit single-spell scope.
+-- Read-only live item comparisons and optional analytical diagnostic.
 local _,ns=...
 local M={installed=false}
 ns.PreviewTooltip=M
@@ -22,7 +22,13 @@ local function settings()
     if GearForgeSettings.mode==nil then GearForgeSettings.mode="off" end
     return GearForgeSettings
 end
+local function clearHover()
+    local request=M.hoverRequest
+    M.hoverRequest=nil
+    if request and request.handle and request.handle.active then request.handle:cancel() end
+end
 function M.refresh(snapshot)
+    clearHover()
     M.spell=nil
     M.snapshot=snapshot
     M.coverage=ns.TalentResolver and ns.TalentResolver.inspect(snapshot) or nil
@@ -58,6 +64,7 @@ function M.auto(snapshot)
     return M.refresh(snapshot)
 end
 function M.invalidate()
+    clearHover()
     M.spell=nil;M.bags=nil;M.coverage=nil;M.mode=nil;M.snapshot=nil
     if ns.simulations then ns.simulations:invalidate() end
 end
@@ -84,6 +91,55 @@ local statLabels={armor={"Armadura","Armor"},stamina={"Aguante","Stamina"},intel
     spirit={"Espiritu","Spirit"},spellPower={"Poder con hechizos","Spell power"},healingPower={"Sanacion","Healing power"},
     hitRating={"Indice de golpe","Hit rating"},critRating={"Indice de critico","Crit rating"}}
 local statOrder={"armor","stamina","intellect","spirit","spellPower","healingPower","hitRating","critRating"}
+local function currentMatches(result)
+    local idOK,currentId=pcall(GetInventoryItemID,"player",result.slot)
+    local linkOK,currentLink=pcall(GetInventoryItemLink,"player",result.slot)
+    local current=payload(currentLink)
+    if not idOK or not linkOK or current~=result.replaced or (currentLink~=nil and not current) then return false end
+    if current then return number(currentId)==tonumber(current:match("^item:(%d+)")) end
+    return currentId==nil or number(currentId)==0
+end
+local function appendPerformance(tooltip,item,catalog)
+    if not M.hoverLifecycle or not ns.simulations or not ns.FrostReference then return end
+    clearHover()
+    local baseline,alternative=ns.FrostReference.buildLevelingPair(M.snapshot,catalog.delta)
+    if not baseline then return end
+    local request={}
+    M.hoverRequest=request
+    request.handle=ns.simulations:compare(baseline,alternative,96,12345,function(status,result)
+        if status~="complete" or M.hoverRequest~=request or InCombatLockdown()
+            or not tooltip:IsShown() or not currentMatches(catalog) then return end
+        local _,link=safe(tooltip.GetItem,tooltip)
+        if payload(link)~=item then return end
+        local metric=result.metrics.dps
+        local interval=metric.deltaCI95
+        local seconds=baseline.durationMs/1000
+        tooltip:AddLine("GearForge | "..tr("Rendimiento parcial","Partial performance"),1,.82,.35)
+        tooltip:AddLine(string.format(tr("%g s | objetivo inmovil nivel %d, 20 yd","%g s | stationary level %d target, 20 yd"),
+            seconds,baseline.context.targetLevel),1,.96,.87)
+        tooltip:AddDoubleLine(tr("Dano simulado: actual / alternativo","Simulated damage: current / alternate"),
+            string.format("%.1f / %.1f",metric.baseline*seconds,metric.alternative*seconds))
+        tooltip:AddDoubleLine(tr("DPS parcial: actual / alternativo","Partial DPS: current / alternate"),
+            string.format("%.2f / %.2f",metric.baseline,metric.alternative))
+        for _,spell in ipairs(baseline.actions) do
+            local amount=result.damageByAction[spell.id]
+            if amount then
+                local detail=C_Spell and safe(C_Spell.GetSpellInfo,spell.spellId)
+                local name=type(detail)=="table" and detail.name or
+                    (spell.id=="fireBlast" and tr("Explosion de Fuego","Fire Blast") or tr("Descarga de Escarcha","Frostbolt"))
+                tooltip:AddDoubleLine(name..tr(" (dano)"," (damage)"),
+                    string.format("%.1f / %.1f",amount.baseline,amount.alternative))
+                tooltip:AddDoubleLine(name.." (DPS)",
+                    string.format("%.2f / %.2f",amount.baseline/seconds,amount.alternative/seconds))
+            end
+        end
+        tooltip:AddDoubleLine(tr("Delta DPS (IC 95%)","DPS delta (95% CI)"),
+            string.format("%+.2f [%+.2f, %+.2f]",metric.delta,interval.low,interval.high))
+        tooltip:AddLine(string.format(tr("%d pares | sin resistencias ni efectos de equipo especiales. IC: solo muestreo, no precision validada.",
+            "%d pairs | no resistances or special gear effects. CI: sampling only, not validated accuracy."),result.iterations),1,.93,.75,true)
+        tooltip:Show()
+    end)
+end
 local function appendCatalog(tooltip,item,itemLevel)
     if not ns.EquipmentModel or not M.snapshot then return end
     local result,reason=ns.EquipmentModel.hoverDelta(M.snapshot,item,itemLevel)
@@ -95,13 +151,7 @@ local function appendCatalog(tooltip,item,itemLevel)
         tooltip:Show()
         return
     end
-    local idOK,currentId=pcall(GetInventoryItemID,"player",result.slot)
-    local linkOK,currentLink=pcall(GetInventoryItemLink,"player",result.slot)
-    if not idOK or not linkOK then return end
-    local current=payload(currentLink)
-    if current~=result.replaced or (currentLink~=nil and not current)
-        or (current and number(currentId)~=tonumber(current:match("^item:(%d+)")))
-        or (not current and currentId~=nil and number(currentId)~=0) then return end
+    if not currentMatches(result) then return end
     if result.replaced==item then return end
     tooltip:AddLine("GearForge | "..tr("Atributos del catalogo, no DPS","Catalog stat changes, not DPS"),1,.82,.35)
     local changed=false
@@ -115,6 +165,7 @@ local function appendCatalog(tooltip,item,itemLevel)
     end
     if not changed then tooltip:AddLine(tr("Sin cambio de atributos.","No stat changes."),1,.93,.75) end
     tooltip:Show()
+    appendPerformance(tooltip,item,result)
     return true
 end
 local function append(tooltip)
@@ -285,6 +336,9 @@ local function append(tooltip)
 end
 function M.install()
     if M.installed then return true end
+    if GameTooltip and GameTooltip.HookScript and not M.hoverLifecycle then
+        M.hoverLifecycle=pcall(GameTooltip.HookScript,GameTooltip,"OnTooltipCleared",clearHover)
+    end
     local function handler(tooltip)
         -- Tooltip failure must never interfere with the normal game tooltip.
         pcall(append,tooltip)

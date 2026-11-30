@@ -5,7 +5,8 @@ local handlers={MAGE={improvedFrostbolt=true,iceShards=true,frostChanneling=true
     improvedFrostNova=true,improvedConeOfCold=true,accelerant=true,incineration=true,
     improvedFireBlast=true,improvedFlamestrike=true,criticalMass=true,arcaneImpact=true,
     arcaneInstability=true,precision=true,arcaneMind=true},
-    WARLOCK={improvedCorruption=true,shadowMastery=true,bane=true},PRIEST={shadowFocus=true}}
+    WARLOCK={improvedCorruption=true,shadowMastery=true,bane=true},PRIEST={shadowFocus=true,divineFury=true},
+    DRUID={starlightWrath=true},SHAMAN={convection=true},HUNTER={efficiency=true},PALADIN={benediction=true}}
 local flat={[7]="crit",[10]="castMs",[11]="cooldownMs",[16]="hit"}
 local percent={[0]="direct",[14]="cost",[15]="critBonus",[22]="periodic"}
 local function intersects(left,right)
@@ -118,12 +119,19 @@ end
     end
     local function levelingExclusion(profile,talent)
     local context=profile.context
-    if not context or context.scope~="partial_leveling_frostbolt" or not context.noIncomingDamage
+    if not context or (context.scope~="partial_leveling_frostbolt" and context.scope~="partial_leveling_frostbolt_fire_blast")
+        or not context.noIncomingDamage
         or not context.startsWithoutCombatAuras then return end
+    if talent.field=="iceBarrier" then
+        for _,action in ipairs(profile.actions) do
+            if action.id~="frostbolt" and action.id~="fireBlast" and not action.triggeredOnly then return end
+        end
+        return "barrier_not_cast_and_no_incoming_damage"
+    end
+    if context.scope~="partial_leveling_frostbolt" then return end
     for _,action in ipairs(profile.actions) do
         if action.id~="frostbolt" and not action.triggeredOnly then return end
     end
-    if talent.field=="iceBarrier" then return "barrier_not_cast_and_no_incoming_damage" end
     if talent.field=="ignite" then
         for _,action in ipairs(profile.actions) do
             if action.kind~="utility" and (not action.schoolMask or intersects(action.schoolMask,4)) then return end

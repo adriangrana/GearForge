@@ -20,7 +20,7 @@ Class-independent capture and item-stat UI do not change these statuses. Direct 
 
 ## Components
 
-Leveling components (U): class- and race-independent effective stat inputs; five caster starter priorities with learned rank checks; a bounded Frostbolt experiment from rank 1 onward with shared Frost proc bindings and aggregate talent coverage; automatic static catalog hover deltas. The Frostbolt matrix exercises levels 4/10/20/30/40/50/60 across four races. It does not certify full rotations or lower-level derivation. Full profile coverage above is unchanged.
+Leveling components (U): class- and race-independent effective stat inputs, five caster starter priorities, a Frostbolt trial and a conditional Fire Blast priority. Synthetic Mage inputs cover levels 1-60 (no Frostbolt before level 4), with a separate Frostbolt talent matrix across four races. Client integration (C) applies only to the 15-second Frostbolt trial at level 48, not to damage accuracy. Full profile coverage above is unchanged.
 
 | Component | Evidence | Boundary |
 | --- | --- | --- |
@@ -29,12 +29,13 @@ Leveling components (U): class- and race-independent effective stat inputs; five
 | Spell damage / magic outcomes | I, U | Ordinary outcomes and direct components only |
 | Synthetic CombatKernel | I, U | Event queue, direct/raw healing, resource accounting, cost/cooldown timing, bounded execution; no game parity |
 | Paired comparison | I, U | Synthetic profiles; no legal gear certification |
+| Automatic partial gear performance | I, U | Supported static single slots; Mage observed-stat projection, paired per-ability damage/DPS and sampling interval; no measured combat accuracy |
 | Capture / tooltip hooks | I, U | Partial/API failures, resource provenance, settings and duplicate-line mocks; live coverage absent |
 | Native gear window | I | No visual/live certification |
 | Equipment candidates / swaps | I, U | Structural only; class/unique/proficiency restrictions unresolved |
 | External engine bridge | I, U | Guarded level-60 requests; transport is not native parity |
 | Talent data / native identity resolver | I, U | 467 pinned definitions; nine-class dominant/hybrid/unspent inference, no build legality |
-| TalentEffects | I, U; sourced formulas | Static effects in 15 Mage, 2 Warlock and 1 Priest handler; raw inputs required; unsupported effects remain blockers; no executable upstream parity |
+| TalentEffects | I, U; sourced formulas | 29 candidate static effect rows across seven classes; inputs and masks are checked, relevant unsupported effects still block |
 | ResourceModel / channels / shared cooldowns | I, U; sourced timing | Mana, base energy, outgoing and explicit resolved incoming rage, single-target combo, miss refunds, limited channel interrupts and sequential charges |
 | Conditional APL / auras / procs / periodic effects | I, U synthetic | Strict upstream subset with single-target periodic activity/duration, timing/stack consumption and explicit ICD; full class policies still blocked |
 | ItemEffects / temporary power | I, U; pinned catalog | Base 18820 on-use; direct power and explicit dynamic/application tick power; no variant/equip certification, sets or enchants |

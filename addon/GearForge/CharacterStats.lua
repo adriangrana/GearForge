@@ -62,6 +62,24 @@ function M.observe(snapshot)
     return observed
 end
 
+function M.projectObserved(snapshot,delta)
+    local stats,reason=M.observe(snapshot)
+    if not stats then return nil,reason end
+    local supported={spellPower=true,hitRating=true,critRating=true,armor=true,stamina=true,healingPower=true}
+    for key,value in pairs(delta) do
+        if not number(value) or (value~=0 and not supported[key]) then return nil,"unsupported_stat_projection" end
+    end
+    local hit=ns.RatingModel.delta("hit",{},{ITEM_MOD_HIT_RATING_SHORT=delta.hitRating},stats.level)
+    local crit=ns.RatingModel.delta("crit",{},{ITEM_MOD_CRIT_RATING_SHORT=delta.critRating},stats.level)
+    if not stats.hasObservedSpellHit or not hit or not crit then return nil,"missing_projection_inputs" end
+    stats.spellHitPct=stats.spellHitPct+hit
+    for _,school in pairs(stats.schools) do
+        if school.power then school.power=school.power+(delta.spellPower or 0) end
+        if school.critPct then school.critPct=school.critPct+crit end
+    end
+    return stats
+end
+
 function M.derive(character,equipment,miss,buffs)
     local values,racial=lookup(character)
     if not values then return nil,"unsupported_reference_identity" end
