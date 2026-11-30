@@ -83,6 +83,21 @@ Sources at 933a712647a31ac12184a430ad664a904ec385f6: `sim/core/mana.go`; `sim/co
 - `python -B scripts/test_lua.py` passed 21 scripts, including missile boundary handling at 2,499 vs. 2,500 ms and the level-4 Frostbolt rank 1 contract (1,500 ms and 25 mana). `python -B -m unittest discover -s tests -q` passed 42 tests. The pinned spell mechanics generator `--check` and `python -B scripts/package.py` also passed. No live leveling, frame-time or tooltip verification was performed.
 - `python -B scripts/test_lua.py tests/test_combat_kernel.lua` verifies a landed cast-result proc before the missile arrives, absence of the default impact proc at that point, no second proc on impact, and no proc on a miss. The full Lua suite and the Frostbolt CLI control passed again after this change. Source contracts: `sim/core/spell_result.go:DealDamageAfterTravel` and `sim/mage/talents_frost.go:registerWintersChill` at the pinned revision. This test does not grant Winter's Chill stacks or consume Fingers of Frost charges.
 
+### Frost Capture Matrix
+
+- `GEARFORGE_WOWSIMCLI=.gearforge/wowsim-cli/wowsimcli.exe python -B -m unittest discover -s tests -q`: 47 passed, including all three permanent native and executable Frostbolt controls. Without that variable, only the executable control is skipped.
+- `python -B -m scripts.check_frost_capture --engine .gearforge/wowsim-cli/wowsimcli.exe --output .gearforge/frost-matrix.local.json`: 16 successful CLI executions (two builds, four paired gear tests per build, 100 trials each, seed 12345). Inputs use a Human Mage and published talent preset, or one fewer Improved Frostbolt rank; baseline neck 22403 vs. alternative 18814, target level 63. The output retains action counters and damage, resource metrics, player auras and target auras.
+
+| Duration | Preset DPS, base / alt | Point unspent DPS, base / alt |
+| --- | ---: | ---: |
+| 30 s | 269.974 / 278.011 | 263.551 / 273.053 |
+| 60 s | 235.212 / 243.518 | 226.203 / 232.186 |
+| 120 s | 151.559 / 154.526 | 151.249 / 154.112 |
+| 300 s | 87.261 / 88.818 | 87.118 / 88.733 |
+
+- These are WoWSims totals, not native comparisons. The fixtures share the schema of exported captures but contain no live data. To test a local export, pass `--capture` and `--bag-slot BAG SLOT`; supply the pinned APL via `--apl` if the reference checkout is elsewhere. The script does not read SavedVariables or add effective client stats on top of catalog stats.
+- `python -B scripts/test_lua.py`: 21 passed. Prepull fixtures verify the zero-time missile impact, payment before pull, and timing resolved after Improved Frostbolt, without enabling the full Frost APL in Lua.
+
 ### Unverified Acceptance
 
 No full game profile has P/C/V certification. No generated number from the synthetic engine has been presented as a character result. Completing talent/proc/item effects, legal Top Gear, real class rotations, weapon/pet combat, full healing/mitigation and encounter mechanics remains implementation work, not merely missing tests. Live API/visual validation and lower-level observations require running Forever with appropriate characters. No private SavedVariables were accessed; no game files, remote branches or published packages were changed.

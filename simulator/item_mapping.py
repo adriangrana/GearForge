@@ -33,8 +33,10 @@ def map_item(item, catalog):
     if raw is None:
         raise ValueError("Item absent from loaded upstream catalogs")
     enchant, legacy, bonuses = parse_link(item)
-    if type(item.get("itemLevel")) is not int or item["itemLevel"] != raw.get("ilvl"):
-        raise ValueError(f"Item level differs: client={item.get('itemLevel')}, catalog={raw.get('ilvl')}; scaling not resolved")
+    scaling = field(raw, "scalingOptions", "scaling_options")
+    base_level = scaling.get("0", {}).get("ilvl") if scaling is not None else raw.get("ilvl")
+    if type(item.get("itemLevel")) is not int or item["itemLevel"] != base_level:
+        raise ValueError(f"Item level differs: client={item.get('itemLevel')}, catalog={base_level}; scaling not resolved")
     allowed = set(field(raw,"randomSuffixOptions","random_suffix_options") or [])
     suffixes = ([legacy] if legacy else []) + bonuses
     if len(suffixes)>1 or any(s not in allowed or s not in catalog.suffixes for s in suffixes):
