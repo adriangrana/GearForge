@@ -77,3 +77,7 @@ The addon no longer refreshes character data during PLAYER_LOGOUT, when trait AP
 ## Standalone addon-first preview (0.1.7-alpha)
 
 `/gearforge` opens a native equipment comparison window for all classes, with searchable bag alternatives, paired weapon swaps, per-slot replacements, item quality colors and tooltips, and positive/negative captured-stat deltas. No companion installation is required. This is an unweighted item-stat comparison, not a DPS recommendation. Class/proficiency, uniqueness, set bonuses, effects, enchant differences and exceptional weapon rules are not fully validated. The previous Mage-only text diagnostic remains at `/gearforge weapons`; `/gearforge export` still supports the optional local companion. Run `lua tests/test_gear_options.lua` when a Lua interpreter is installed. Native UI requires live validation.
+
+### 0.1.8-alpha
+
+Native comparison table separates current, alternative and delta columns. Weapon DPS is shown per weapon in neutral color, not summed into character DPS or mixed with additive stats. Paging selects a visible option. Live-client UI confirmation pending.

@@ -30,11 +30,22 @@ local function eligible(i,level)
     return hasStats(i) and i.equippable==true and finite(i.minLevel) and i.minLevel<=level
         and slots[i.equipLoc]~=nil and not (i.classId==2 and i.subclassId==20)
 end
+local weaponDpsKey="ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
+-- Weapon DPS is intrinsic to a weapon, not an additive character stat.
+-- In a pair, each weapon keeps its own DPS. Shield/held item has none.
+function M.weaponDps(items)
+    local values={}
+    for index,i in ipairs(items) do
+        local v=i.stats and i.stats[weaponDpsKey]
+        if finite(v) then values[index]=v end
+    end
+    return values
+end
 local function totals(list)
     local out={}
     for _,i in ipairs(list) do
         if not hasStats(i) then return nil end
-        for k,v in pairs(i.stats) do out[k]=(out[k] or 0)+v end
+        for k,v in pairs(i.stats) do if k~=weaponDpsKey then out[k]=(out[k] or 0)+v end end
     end
     return out
 end
@@ -66,7 +77,7 @@ function M.build(s,dualWield)
         local delta={}
         for k,v in pairs(before) do delta[k]=-v end
         for k,v in pairs(after) do delta[k]=(delta[k] or 0)+v end
-        rows[#rows+1]={slot=slot,current=old,candidate=new,before=before,after=after,delta=delta}
+        rows[#rows+1]={slot=slot,current=old,candidate=new,before=before,after=after,delta=delta,weaponBefore=M.weaponDps(old),weaponAfter=M.weaponDps(new)}
     end
     local main,off=equipped[16],equipped[17]
     local mains,offs=list(main),list(off)

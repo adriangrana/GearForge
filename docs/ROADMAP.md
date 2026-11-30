@@ -48,3 +48,5 @@ Live audit recovered Mage talent string; Warrior snapshot remains empty. Both re
 ## Addon-first product priority
 
 0.1.7: standalone in-game comparison UI with all ordinary combat slots, search, item quality colors, actual item tooltip links, individual stat deltas and paired weapon swaps. No external dependency. Current goal is useful local comparison without claiming DPS. Web is optional developer/advanced companion. The generic candidate search is structural, not legal equip certification. Level-aware combat still requires substantial upstream work (base stats, ratings, spell ranks, item scaling, encounter mechanics). Do not require a browser or CLI for the addon comparison. Live UI and Lua regression validation pending.
+
+0.1.7 native UI validated by player screenshots: two alternatives, weapon pairing and item icons rendered. 0.1.8 separates intrinsic weapon DPS per hand, uses neutral labels for it, replaces unsupported arrow glyph with columns, and fixes pagination selection. Native combat simulation still pending. Added Lua regression fixture; runtime validation pending.

@@ -64,14 +64,14 @@ local function setIcon(b,i)
 end
 local function create(refresh)
     local p=CreateFrame("Frame","GearForgeMainWindow",UIParent,"BackdropTemplate")
-    p:SetSize(790,510);p:SetPoint("CENTER");p:SetFrameStrata("DIALOG")
+    p:SetSize(840,550);p:SetPoint("CENTER");p:SetFrameStrata("DIALOG")
     p:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=16})
     p:SetBackdropColor(.055,.085,.075,.99);p:EnableMouse(true);p:SetMovable(true);p:RegisterForDrag("LeftButton")
     p:SetScript("OnDragStart",p.StartMoving);p:SetScript("OnDragStop",p.StopMovingOrSizing)
     local close=CreateFrame("Button",nil,p,"UIPanelCloseButton");close:SetPoint("TOPRIGHT",-3,-3)
-    local title=label(p,"GameFontNormalLarge",18,-16,600);title:SetText("GearForge | 0.1.7 alpha")
-    p.status=label(p,"GameFontHighlightSmall",18,-43,750)
-    local update=button(p,tr("Actualizar","Refresh"),655,-40,112,25)
+    local title=label(p,"GameFontNormalLarge",18,-16,600);title:SetText("GearForge | 0.1.8 alpha")
+    p.status=label(p,"GameFontHighlightSmall",18,-43,650)
+    local update=button(p,tr("Actualizar","Refresh"),705,-40,112,25)
     update:SetScript("OnClick",refresh)
     label(p,"GameFontNormal",18,-78,350):SetText(tr("Alternativas de las bolsas","Bag alternatives"))
     label(p,"GameFontNormal",400,-78,350):SetText(tr("Comparación de equipo","Equipment comparison"))
@@ -98,20 +98,25 @@ local function create(refresh)
         b:SetScript("OnClick",function(self) if self.row then M.selected=self.row;M.render() end end)
         p.buttons[index]=b
     end
-    p.prev=button(p,"<",18,-451,40,26);p.next=button(p,">",330,-451,40,26)
-    p.page=label(p,"GameFontHighlightSmall",66,-458,255);p.page:SetJustifyH("CENTER")
-    p.prev:SetScript("OnClick",function() M.page=M.page-1;M.render() end)
-    p.next:SetScript("OnClick",function() M.page=M.page+1;M.render() end)
-    p.current=label(p,"GameFontHighlightSmall",400,-105,365)
+    p.prev=button(p,"<",18,-491,40,26);p.next=button(p,">",330,-491,40,26)
+    p.page=label(p,"GameFontHighlightSmall",66,-498,255);p.page:SetJustifyH("CENTER")
+    p.prev:SetScript("OnClick",function() M.page=M.page-1;M.selected=nil;M.render() end)
+    p.next:SetScript("OnClick",function() M.page=M.page+1;M.selected=nil;M.render() end)
+    p.current=label(p,"GameFontHighlightSmall",400,-105,410)
     p.currentIcons={itemButton(p,400,-133),itemButton(p,440,-133)}
-    p.candidate=label(p,"GameFontHighlightSmall",400,-180,365)
+    p.candidate=label(p,"GameFontHighlightSmall",400,-180,410)
     p.candidateIcons={itemButton(p,400,-209),itemButton(p,440,-209)}
     p.scroll=CreateFrame("ScrollFrame",nil,p,"UIPanelScrollFrameTemplate")
-    p.scroll:SetPoint("TOPLEFT",400,-260);p.scroll:SetPoint("BOTTOMRIGHT",-35,58)
-    p.statChild=CreateFrame("Frame",nil,p.scroll);p.statChild:SetSize(345,190);p.scroll:SetScrollChild(p.statChild)
+    p.scroll:SetPoint("TOPLEFT",400,-286);p.scroll:SetPoint("BOTTOMRIGHT",-35,65)
+    p.statChild=CreateFrame("Frame",nil,p.scroll);p.statChild:SetSize(400,190);p.scroll:SetScrollChild(p.statChild)
     p.statRows={}
-    p.note=label(p,"GameFontDisableSmall",400,-461,365)
-    p.note:SetText(tr("Estadísticas de objetos, no DPS. Restricciones y efectos no verificados.","Item stats, not DPS. Restrictions and effects not verified."))
+    label(p,"GameFontNormalSmall",402,-264,185):SetText(tr("Estadística","Stat"))
+    local columns={{590,tr("Actual","Current")},{659,tr("Nueva","New")},{728,tr("Cambio","Change")}}
+    for _,c in ipairs(columns) do
+        local f=label(p,"GameFontNormalSmall",c[1],-264,66);f:SetJustifyH("RIGHT");f:SetText(c[2])
+    end
+    p.note=label(p,"GameFontDisableSmall",400,-497,410)
+    p.note:SetText(tr("Cambios de equipo, no DPS de combate. Efectos y restricciones pendientes.","Gear changes, not combat DPS. Effects and restrictions unverified."))
     p.search:SetScript("OnTextChanged",function(self)
         p.searchLabel:SetShown(self:GetText()=="" and not self:HasFocus())
         M.page=1;M.selected=nil;M.render()
@@ -147,23 +152,46 @@ function M.render()
     p.current:SetText(tr("Actual: ","Current: ")..(r and itemNames(r.current) or "—"))
     p.candidate:SetText(tr("Alternativa: ","Alternative: ")..(r and itemNames(r.candidate) or "—"))
     for j=1,2 do setIcon(p.currentIcons[j],r and r.current[j]);setIcon(p.candidateIcons[j],r and r.candidate[j]) end
-    local keys={}
-    if r then for k,v in pairs(r.delta) do if math.abs(v)>0.00001 then keys[#keys+1]=k end end end
-    table.sort(keys,function(a,b) return statName(a)<statName(b) end)
-    for j,f in ipairs(p.statRows) do f:Hide() end
-    for j,k in ipairs(keys) do
-        local f=p.statRows[j]
-        if not f then f=label(p.statChild,"GameFontHighlight",2,-(j-1)*24,338);p.statRows[j]=f end
-        local v=r.delta[k]
-        f:SetText(statName(k)..": "..fmt(r.before[k] or 0).." → "..fmt(r.after[k] or 0).."   "..(v>0 and "+" or "")..fmt(v))
-        f:SetTextColor(v>0 and .35 or 1,v>0 and .9 or .35,v>0 and .55 or .35);f:Show()
+    local entries={}
+    if r then
+        for k,v in pairs(r.delta) do
+            if math.abs(v)>0.00001 then entries[#entries+1]={name=statName(k),old=r.before[k] or 0,new=r.after[k] or 0,delta=v} end
+        end
+        table.sort(entries,function(a,b) return a.name<b.name end)
+        for j=1,2 do
+            local old,new=r.weaponBefore[j],r.weaponAfter[j]
+            if old~=new and (old~=nil or new~=nil) then
+                local text=r.slot==18 and tr("DPS arma a distancia","Ranged weapon DPS") or (j==1 and tr("DPS arma principal","Main-hand weapon DPS") or tr("DPS arma secundaria","Off-hand weapon DPS"))
+                entries[#entries+1]={name=text,old=old,new=new,delta=old and new and new-old or nil,neutral=true}
+            end
+        end
     end
-    if #keys==0 then
-        local f=p.statRows[1] or label(p.statChild,"GameFontHighlight",2,0,338);p.statRows[1]=f
-        f:SetText(r and tr("Sin cambios en las estadísticas capturadas.","No captured stat changes.") or tr("No hay alternativas disponibles.","No alternatives available."))
-        f:SetTextColor(.85,.85,.85);f:Show()
+    for _,line in ipairs(p.statRows) do line:Hide() end
+    for j,e in ipairs(entries) do
+        local line=p.statRows[j]
+        if not line then
+            line=CreateFrame("Frame",nil,p.statChild)
+            line:SetSize(398,24);line:SetPoint("TOPLEFT",0,-(j-1)*24)
+            if j%2==1 then local bg=line:CreateTexture(nil,"BACKGROUND");bg:SetAllPoints();bg:SetColorTexture(.13,.19,.16,.7) end
+            line.name=label(line,"GameFontHighlightSmall",3,-5,180)
+            line.name:SetWordWrap(false)
+            line.old=label(line,"GameFontHighlightSmall",190,-5,66);line.old:SetJustifyH("RIGHT")
+            line.new=label(line,"GameFontHighlightSmall",259,-5,66);line.new:SetJustifyH("RIGHT")
+            line.delta=label(line,"GameFontHighlightSmall",328,-5,66);line.delta:SetJustifyH("RIGHT")
+            p.statRows[j]=line
+        end
+        line.name:SetText(e.name);line.old:SetText(e.old~=nil and fmt(e.old) or "-")
+        line.new:SetText(e.new~=nil and fmt(e.new) or "-")
+        line.delta:SetText(e.delta~=nil and ((e.delta>0 and "+" or "")..fmt(e.delta)) or "-")
+        if e.neutral or not e.delta or e.delta==0 then line.delta:SetTextColor(.75,.75,.75)
+        elseif e.delta>0 then line.delta:SetTextColor(.35,.9,.55)
+        else line.delta:SetTextColor(1,.35,.35) end
+        line:Show()
     end
-    p.statChild:SetHeight(math.max(190,#keys*24));p.scroll:SetVerticalScroll(0)
+    if not p.empty then p.empty=label(p.statChild,"GameFontHighlightSmall",3,-5,390) end
+    p.empty:SetText(r and tr("Sin cambios en las estadísticas capturadas.","No captured stat changes.") or tr("No hay alternativas disponibles.","No alternatives available."))
+    p.empty:SetShown(#entries==0)
+    p.statChild:SetHeight(math.max(190,#entries*24));p.scroll:SetVerticalScroll(0)
 end
 function M.show(snapshot,refresh)
     local p=M.panel or create(refresh)
