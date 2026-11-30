@@ -1,3 +1,22 @@
+# Native Talent Identity Index (0.1.18-alpha)
+
+`python scripts/generate_talent_data.py --download` fetches nine JSON talent trees from revision `933a712647a31ac12184a430ad664a904ec385f6` into ignored `.gearforge/upstream-talents/` and generates `addon/GearForge/TalentData.lua`. `--check` regenerates in memory and compares with the committed output. Existing Python definition IDs/ranks must match the downloaded pinned trees or generation fails. Each source SHA-256, revision and version is embedded. The compact output contains 467 definitions, internal field names, associated spell IDs, maximum ranks and tree identity. Source licenses are retained in the addon notice.
+
+`TalentResolver.inspect` validates class, level, captured IDs, duplicate entries and ranks, reporting tree point totals and unresolved effects. It also infers dominant/tied/unspent trees. Mapping is not talent build legality, spell-rank selection or implemented mechanics. The identity resolver leaves every selected effect unresolved; the separate `TalentEffects` component applies supported effects and reports its own coverage. Full combat certification remains false, including empty builds. Tests exercise all definitions and all nine classes at levels 1, 10, 46 and 60; this is index coverage, not all-level combat parity.
+
+## Native Mechanic Data
+
+Generate from the local pinned reference with:
+
+```sh
+python -B -m scripts.generate_spell_mechanics .gearforge/forever-933a712647a31ac12184a430ad664a904ec385f6/sim/core/spelldata/spells_auto_gen.go
+python -B -m scripts.generate_spell_mechanics .gearforge/forever-933a712647a31ac12184a430ad664a904ec385f6/sim/core/spelldata/spells_auto_gen.go --check
+```
+
+The generator verifies spell Git blob `c531a945d950386bc3b1ff637e32c0a44b59b61c`, item Git blob `f9ed5ac208fd4563b9eafeb02cc8eb239015e293`, and the existing nine-tree identity projection. `SpellMechanicData.lua` contains raw masks, rank curves, full power rows and the base 18820 on-use record. Raw costs retain upstream units (including rage tenths), cost-per-level and periodic drain; their presence is not implemented resource semantics. Generated records are not hand-edited. Pinned-Go-format extraction reuses the existing strict-blob reader and numeric JSON parsing; it is not a general Go parser. Tests cover four-word masks, rank curves and preservation of the last/multiple power fields.
+
+The runtime handler allowlist is deliberately separate from raw data. Static mage modifiers follow `parse_effects_table.go`, `ladder.go` and `spell.go`; some handlers retain unresolved subeffects. Source agreement and unit expectations are not executed Go parity. The complete Frost upstream APL requires mechanics beyond the strict native translator.
+
 # Game data acquisition: upstream spell store
 
 Pinned upstream: https://github.com/wowsims/forever/tree/933a712647a31ac12184a430ad664a904ec385f6 (v1.0.19). The upstream spelldata package preserves raw coefficients, level ranges, power costs, targets, cooldowns and effects. Its AverageAt/MinAt/MaxAt accessors support explicit levels even though the full upstream simulator fixes player level 60.

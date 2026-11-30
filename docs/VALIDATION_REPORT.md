@@ -1,0 +1,58 @@
+# Validation Report
+
+## Executed Baseline
+
+Windows, Python terminal interpreter C:/Users/adria/miniconda3/python.exe (reported 3.14.7), Lupa 2.6 explicitly importing lupa.lua51; runtime reports Lua 5.1.
+
+- `python -m unittest discover -s tests -v`: 34 tests pass before edits.
+- All `tests/test_*.lua` in fresh Lua 5.1 runtimes: 11 scripts pass before edits.
+- Mutation probe: queued 10-DPS profile returned 100 after caller modification. This was a reproduced failure, not a game result.
+- `tests/test_combat_kernel.lua` after isolation fix: passes, including new mutation regression.
+
+The initial VS Code package installer used the wrong interpreter path and failed. Explicit `C:/Users/adria/miniconda3/python.exe -m pip install lupa==2.6` succeeded. The dependency is development-only.
+
+## Required Gates
+
+After M0 reliability fixes: `python -B -m unittest discover -s tests -v` passes 38 tests; `python scripts/test_lua.py` passes 13 scripts. Added API-mock coverage for preservation on inventory/bag exceptions, partial spellbooks, empty slots, logout, tooltip duplicate lines, rating components, unknown APIs and settings. ZIP test checks all TOC files, both license notices and excludes development dependencies.
+
+Haste arithmetic source consulted: pinned upstream `sim/core/unit.go`, `TotalSpellHasteMultiplier` multiplies rating and CastSpeedMultiplier. Spell-hit API reference consulted: Narcissus `Modules/CharacterFrame/StatSheet/API.lua`, `GetDisplayedHitChance(3)` adds rating bonus and GetSpellHitModifier. The Narcissus URL is unpinned and is reference evidence, not client certification.
+
+The reproducible command is `python scripts/test_lua.py`; it syntax-loads all addon modules and runs each regression script in isolation. Python remains `python -B -m unittest discover -s tests -v`. CI is defined, not yet remotely verified.
+
+No upstream parity, multi-class client trial, in-game frame-time measurement, CurseForge review or live install has been executed in this session. Historical external-engine numbers are not native parity evidence. Tolerances for future parity must derive from outcome distributions and model contracts, not be enlarged to hide discrepancies.
+
+## 0.1.18-alpha Executed Results
+
+- `python -B -m unittest discover -s tests -v`: 39 tests pass.
+- `python scripts/test_lua.py`: 18 Lua regression scripts pass; every addon module compiles with Lua 5.1.
+- Subsequent focused `test_capture.lua` and `test_simulation_runner.lua`: pass, adding native OnUpdate wiring, player-versus-other-unit aura filtering and engine error isolation.
+- `python scripts/generate_talent_data.py --download`: all nine source trees fetched at pinned revision; 467 definition IDs/ranges match the existing Python catalog.
+- `python scripts/generate_talent_data.py --check`: exact regenerated output matches.
+- `python scripts/package.py`: produces ignored `dist/GearForge-0.1.18-alpha.zip`. Package regression verifies both licenses, all TOC modules, version naming and absence of Python/JSON development artifacts.
+- Editor diagnostics for changed source paths report no errors. Lua correctness is established by executable tests, not editor diagnostics.
+
+New engine regressions include stable event ordering, event batch determinism, profile mutation isolation, periodic boundary ticks and replacement, cost-at-completion, resource conservation across 50 seeds, no negative resources, controlled damage monotonicity, NaN rejection, event-limit termination, aura stacks/expiry, APL threshold wakeups without polling, missing actions/invalid AST rejection, proc hit/crit/ICD/no recursion, identical stochastic paired arms, APL/context matching, cancellation, LRU/full-input keys, bounded queues and callbacks invalidating their own result generation.
+
+### Development Timing (Unverified)
+
+The earlier exact timing figures are withdrawn: the associated command output was not preserved, so they are not auditable measurement evidence. A fresh recorded benchmark is required. Default runner limits remain 2 ms cooperative budget and 100 events per call; unit tests establish event/clock checks, not WoW frame latency or a hard deadline.
+
+### Mechanics Continuation
+
+Executed with `C:/Users/adria/miniconda3/python.exe`:
+
+- `-B -m unittest discover -s tests -v`: 42 tests pass.
+- `scripts/test_lua.py`: 20 scripts pass; every addon module compiles with Lua 5.1.
+- `-B -m scripts.generate_spell_mechanics .gearforge/forever-933a712647a31ac12184a430ad664a904ec385f6/sim/core/spelldata/spells_auto_gen.go --check`: exact output and both source Git blobs verified.
+- `scripts/generate_talent_data.py --check`: nine pinned trees reproduce the native index.
+- `-B -m unittest discover -s tests -p test_package.py -v` and `scripts/package.py`: packaging regression passes and the updated `dist/GearForge-0.1.18-alpha.zip` is generated, including all current TOC modules and both licenses.
+
+Focused tests establish tree inference across nine classes; channel endpoint ticks; own/shared cooldown exclusion and APL visibility; mana conservation, 100 ms credits, free spells not refreshing the five-second rule, completion payment, paid-channel suppression and sliced equivalence. Talent tests check sourced rank curves/masks, Ice Shards scaling only the critical bonus, multiplicative direct bonuses, cost/hit/crit/cast changes, immutable inputs and no reapplication. Paired tests preserve talents, rank and resource model and compute a known component delta. Item 18820 tests execute generated cooldown/buff data with coefficient/talent/crit interaction and reject low level/unknown item/missing instance identity.
+
+New optional-diagnostic tests cover fresh settings default off and preservation of explicit preferences. Strict APL translation tests cover priority/group conditions, percent and time units, and rejection of unsupported prepull/reaction-time nodes. This is not execution of the complete pinned Frost policy. No current visual measurement of the native labels is available; the user-supplied earlier tooltip screenshot demonstrates rendering only.
+
+Sources at 933a712647a31ac12184a430ad664a904ec385f6: `sim/core/mana.go`; `sim/core/spell.go`; `sim/core/spelldata/ladder.go`, `parse_effects_table.go`, `spells_auto_gen.go`; mage `talents_frost.go`, `talents_fire.go`, `talents_arcane.go`; `sim/common/shared/shared_utils.go` and the generated item on-use registration. Reading source and reproducing data are not executed Go parity.
+
+### Unverified Acceptance
+
+No full game profile has P/C/V certification. No generated number from the synthetic engine has been presented as a character result. Completing talent/proc/item effects, legal Top Gear, real class rotations, weapon/pet combat, full healing/mitigation and encounter mechanics remains implementation work, not merely missing tests. Live API/visual validation and lower-level observations require running Forever with appropriate characters. No private SavedVariables were accessed; no game files, remote branches or published packages were changed.

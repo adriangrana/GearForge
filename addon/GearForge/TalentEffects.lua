@@ -1,0 +1,101 @@
+local _,ns=...
+local M={}
+ns.TalentEffects=M
+local handlers={MAGE={improvedFrostbolt=true,iceShards=true,frostChanneling=true,
+    improvedFrostNova=true,improvedConeOfCold=true,accelerant=true,incineration=true,
+    improvedFireBlast=true,improvedFlamestrike=true,criticalMass=true,arcaneImpact=true,
+    arcaneInstability=true,precision=true,arcaneMind=true}}
+local flat={[7]="crit",[10]="castMs",[11]="cooldownMs"}
+local percent={[0]="direct",[14]="cost",[15]="critBonus",[22]="periodic"}
+local function intersects(left,right)
+    while left>0 and right>0 do
+        if left%2==1 and right%2==1 then return true end
+        left=math.floor(left/2);right=math.floor(right/2)
+    end
+    return false
+end
+local function matches(effect,spellId)
+    local spell=ns.SpellMechanicData.spells[spellId]
+    if not spell or effect.flags.family~=spell.flags.family then return false end
+    for index=1,4 do
+        if intersects(effect.flags.mask[index],spell.flags.mask[index]) then return true end
+    end
+    return false
+end
+local function operation(effect)
+    if effect.type~="E_APPLY_AURA" then return nil end
+    if effect.aura=="A_ADD_FLAT_MODIFIER" then return flat[effect.misc] end
+    if effect.aura=="A_ADD_PCT_MODIFIER" then return percent[effect.misc] end
+    if effect.aura=="A_MOD_CRIT_PCT" then return "globalCrit" end
+    if effect.aura=="A_MOD_SPELL_HIT_CHANCE" then return "globalHit" end
+end
+function M.apply(profile,snapshot)
+    local mapping=ns.TalentResolver.inspect(snapshot)
+    assert(mapping.mappingComplete,"cannot apply incomplete talent capture")
+    local coverage={revision=ns.SpellMechanicData.revision,applied={},unresolved={},combatComplete=false,
+        specialization=mapping.specialization}
+    local classHandlers=handlers[snapshot.character.class] or {}
+    for _,action in ipairs(profile.actions) do
+        if action.kind~="utility" then
+        assert(action.modifierProvenance=="base_without_talents","talent application requires unmodified inputs")
+        assert(ns.SpellMechanicData.spells[action.spellId],"unknown action spell metadata")
+        if action.periodic or action.channel then
+            assert(not action.channel,"talent-modified channels require separate missile metadata")
+            assert(ns.SpellMechanicData.spells[action.periodic.spellId],"missing periodic spell metadata")
+        end
+        end
+    end
+    for _,talent in ipairs(mapping.unresolved) do
+        local effects=classHandlers[talent.field] and ns.SpellMechanicData.talents[talent.spellId]
+        if not effects then coverage.unresolved[#coverage.unresolved+1]={definitionId=talent.definitionId,reason="handler_missing"}
+        else
+            for _,effect in ipairs(effects) do
+                local kind=operation(effect)
+                local value=effect.values[talent.rank]
+                if not kind or value==nil then
+                    coverage.unresolved[#coverage.unresolved+1]={definitionId=talent.definitionId,effectId=effect.id,reason="effect_unimplemented"}
+                else
+                    coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,effectId=effect.id,rank=talent.rank,operation=kind,value=value}
+                    for _,action in ipairs(profile.actions) do
+                        local matched=matches(effect,action.spellId)
+                        if matched or kind=="globalCrit" or kind=="globalHit" then
+                            if kind=="castMs" or kind=="cooldownMs" then action[kind]=math.max(0,action[kind]+value)
+                            elseif kind=="crit" or kind=="globalCrit" then action.crit=action.crit+value/100
+                            elseif kind=="globalHit" then action.hit=action.hit+value/100
+                            elseif kind=="direct" then
+                                action.min=action.min*(1+value/100);action.max=action.max*(1+value/100)
+                                if action.spellPowerCoefficient then action.spellPowerCoefficient=action.spellPowerCoefficient*(1+value/100) end
+                            elseif kind=="cost" then
+                                for key,cost in pairs(action.costs) do action.costs[key]=cost*math.max(0,1+value/100) end
+                            elseif kind=="critBonus" then
+                                action.talentCritBonus=(action.talentCritBonus or 0)+value/100
+                            end
+                        end
+                        local periodic=action.periodic
+                        if periodic and (matches(effect,periodic.spellId) or kind=="globalCrit" or kind=="globalHit") then
+                            if kind=="periodic" then periodic.min=periodic.min*(1+value/100);periodic.max=periodic.max*(1+value/100)
+                            elseif kind=="crit" or kind=="globalCrit" then periodic.crit=periodic.crit+value/100
+                            elseif kind=="globalHit" then periodic.hit=periodic.hit+value/100
+                            elseif kind=="critBonus" then periodic.talentCritBonus=(periodic.talentCritBonus or 0)+value/100 end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    for _,action in ipairs(profile.actions) do
+        for _,effect in ipairs({action,action.periodic}) do
+            effect.crit=math.min(1,math.max(0,effect.crit))
+            effect.hit=math.min(1,math.max(0,effect.hit))
+            effect.critMultiplier=1+(effect.critMultiplier-1)*(1+(effect.talentCritBonus or 0))
+            effect.talentCritBonus=nil
+        end
+        action.modifierProvenance="pinned_talents_applied"
+    end
+    coverage.effectsComplete=#coverage.unresolved==0
+    profile.talentCoverage=coverage
+    table.sort(mapping.unresolved,function(left,right) return left.definitionId<right.definitionId end)
+    profile.talentContext={class=snapshot.character.class,level=snapshot.character.level,talents=mapping.unresolved}
+    profile.talentSnapshot=nil
+    return coverage
+end

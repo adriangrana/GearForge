@@ -1,4 +1,6 @@
 import unittest
+import json
+from scripts.generate_talent_data import CLASSES, render
 from simulator.normalize import DATA, SLOT_ORDER, talents, normalize
 
 
@@ -42,6 +44,16 @@ class NormalizeTests(unittest.TestCase):
         s["talentStatus"] = "partial"
         with self.assertRaises(ValueError):
             normalize(s)
+
+    def test_native_generator_rejects_source_disagreement(self):
+        sources = {}
+        for cls in CLASSES:
+            sources[cls] = json.dumps([
+                {"name": "Fixture", "talents": [{"definitionId": 1, "maxPoints": 1,
+                    "spellId": 1, "fieldName": "fixture"}]} for _ in range(3)
+            ]).encode()
+        with self.assertRaisesRegex(ValueError, "disagrees"):
+            render(sources, DATA)
 
 
 if __name__ == "__main__":

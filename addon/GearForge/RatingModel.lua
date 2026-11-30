@@ -25,9 +25,10 @@ function M.delta(kind,before,after,level)
     if a==nil or b==nil then return nil end
     return (b-a)/perPercent[kind]
 end
-function M.castAfter(castMs,liveHastePct,deltaHastePct)
-    if not finite(castMs) or castMs<1500 or not finite(liveHastePct) or not finite(deltaHastePct) then return nil end
-    local old,new=1+liveHastePct/100,1+(liveHastePct+deltaHastePct)/100
+function M.castAfter(castMs,ratingHastePct,deltaHastePct)
+    if not finite(castMs) or castMs<1500 or not finite(ratingHastePct) or not finite(deltaHastePct) then return nil end
+    if ratingHastePct<0 or ratingHastePct+deltaHastePct<0 then return nil end
+    local old,new=1+ratingHastePct/100,1+(ratingHastePct+deltaHastePct)/100
     if old<=0 or new<=0 then return nil end
     local cast=castMs*old/new
     -- Do not extrapolate into the GCD-limited regime until spell-specific GCD is modeled.

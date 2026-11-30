@@ -2,15 +2,19 @@
 
 Gear optimization and combat simulation for World of Warcraft: Forever.
 
-**0.1.2-alpha — P0, not yet a complete Top Gear simulator.** Target client interface 16001. Real client testing pending.
+**0.1.18-alpha — partial native benchmark, not yet a complete Top Gear simulator.** Target client interface 16001. Real client testing pending.
+
+Current engineering status: [progress](docs/PROGRESS.md), [implementation plan](docs/IMPLEMENTATION_PLAN.md), [coverage](docs/COVERAGE_MATRIX.md), [validation](docs/VALIDATION_REPORT.md), [limitations](docs/KNOWN_LIMITATIONS.md). Sections below retain historical milestone notes.
 
 ## Install the addon
 
-Download this repository as ZIP, or clone it. Copy the entire `addon/GearForge` folder to your Forever installation's `Interface/AddOns/` directory, so it contains `GearForge/GearForge.toc`. Restart WoW, enable GearForge on the AddOns screen and log in. Type `/gearforgesim` or `/gearforge` to open the JSON export window; Ctrl+C copies its selected contents. `/gearforge status` reports the latest capture counts.
+Use the development ZIP produced by `python scripts/package.py`, or clone the repository and copy `addon/GearForge` to the client's `Interface/AddOns/` directory. Restart WoW, enable GearForge and log in. The partial diagnostic is off for new settings; activate it with `/gearforge preview auto` or the native toggle. Existing explicit preferences are preserved. `/gearforge` opens the native equipment window; `/gearforge export` opens JSON, and `/gearforge status` reports capture/profile status. This alpha is not certified for publication.
 
 The addon captures equipped item IDs, plain item strings, enchant IDs, random suffix IDs, item metadata and available item stats, backpack and equipped bag entries, character level/class/race, build, and active trait definition IDs/ranks. Captures are refreshed on login, bag/equipment/talent changes and level changes. `/reload` or logout flushes the per-character SavedVariables file to disk (normally under WTF/Account/.../realm/character/SavedVariables/GearForge.lua). Capture is read-only and nothing is transmitted. The export includes character name and realm: redact if sharing publicly.
 
 ## Local simulator experiment
+
+The optional external engine is not used by the native tooltip or the Lua test kernel.
 
 Install Python 3.10+ and obtain a matching WoWSims Forever `wowsimcli` binary from https://github.com/wowsims/forever/releases or build it following upstream docs. Prepare two real RaidSimRequest JSON files for the same single-character encounter with different gear. Run:
 
@@ -21,9 +25,11 @@ The tool ranks actual engine results against the first request. It does not yet 
 ## Development
 
     python -m unittest discover -s tests -v
+    python -m pip install -r requirements-dev.txt
+    python scripts/test_lua.py
     python scripts/package.py
 
-The latter generates a ZIP containing GearForge/ at its root. No external Python dependencies. Tests mock the engine, and do not establish combat-model or in-client correctness.
+The latter generates a ZIP containing GearForge/ at its root. Lupa is used only for development tests with Lua 5.1; the addon and optional companion do not depend on it. Tests mock the engine, and do not establish combat-model or in-client correctness.
 
 ## Upstream references
 
@@ -117,3 +123,15 @@ When replacing a two-hander, native tooltips now evaluate the hovered one-hand c
 ### 0.1.17-alpha
 
 Correct intellect-to-spell-crit conversion: the client API returns a fraction, while the outcome model uses percentage points. Multiply the difference by 100. This matches the API usage in Narcissus's Camelot stat sheet (https://github.com/Peterodox/Narcissus/blob/master/Narcissus/Modules/CharacterFrame/StatSheet/Data_Camelot.lua); Forever live verification remains necessary. The tooltip explicitly identifies projected intellect crit when present. Full talent and rotation modeling remain required.
+
+### 0.1.18-alpha: Reliability And Shared Engine Contracts
+
+Partial captures now preserve SavedVariables on observed API failures. Tooltip hit includes rating bonus; haste projects rating independently of multiplicative buffs. Settings survive reactivation, unsupported benchmark profiles show a coverage notice, and missing live equipment prevents numerical comparisons.
+
+The synthetic-only engine now uses a deterministic event queue, incremental trials, conditional APL, periodic replacement, timed stacking auras and bounded explicit procs. Paired jobs enforce the same APL/context and support cancellation. A native frame runner provides bounded queued work, complete-input cache keys, LRU eviction and event-driven invalidation. No synthetic job is submitted as player DPS.
+
+The generated native talent index maps 467 definitions across nine classes. Tree-point inference distinguishes dominant, hybrid and unspent builds without claiming legality. Separate sourced handlers now apply supported static effects from 15 mage talents to unmodified component profiles, including critical bonus, damage, cast time and mana cost. Unknown effect parts remain explicit.
+
+The shared engine includes channels, shared cooldowns, 100 ms mana credits with five-second suppression, temporary direct spell/healing power, and strict translation of a subset of upstream APL tables. The base Talisman of Ephemeral Power on-use effect executes from verified catalog data. Complete class rotations, remaining talents/procs/sets/enchants, stat reconstruction and legal Top Gear are still implementation work; these mechanics are not wired as whole-character tooltip DPS.
+
+Capture adds current resources and attribute provenance. Development CI runs Python and Lua 5.1 tests; ZIPs include both licenses. Current local verification: 42 Python tests and 20 Lua scripts pass. See the current coverage and validation reports before interpreting results.

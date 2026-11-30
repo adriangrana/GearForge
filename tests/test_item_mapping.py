@@ -41,6 +41,16 @@ class ItemMappingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             map_item(x,self.catalog)
 
+    def test_unresolved_header_modifiers_blocked(self):
+        for index, value in ((11, "4"), (12, "99"), (9, "61"), (10, "-1")):
+            with self.subTest(index=index):
+                entry = item()
+                fields = entry["itemString"].split(":")
+                fields[index] = value
+                entry["itemString"] = ":".join(fields)
+                with self.assertRaises(ValueError):
+                    map_item(entry, self.catalog)
+
     def test_integrity_rejects_wrong_blob(self):
         with self.assertRaises(ValueError):
             verify(b"{}")

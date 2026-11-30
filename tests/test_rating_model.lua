@@ -11,6 +11,10 @@ assert(m.delta("crit",{}, {},0)==nil)
 assert(math.abs(m.castAfter(2500,0,10)-2500/1.1)<.00001)
 assert(math.abs(m.castAfter(2500,10,-10)-2750)<.00001)
 assert(m.castAfter(1500,0,10)==nil)
+assert(m.castAfter(2500,nil,10)==nil)
+assert(m.castAfter(2500,0,-10)==nil)
+local buffedCast=3250/1.3
+assert(math.abs(m.castAfter(buffedCast,0,10)-3250/(1.3*1.1))<.00001)
 local before={[16]={link="main"},[17]={link="off"}}
 local stats={main={ITEM_MOD_HASTE_RATING_SHORT=10},off={ITEM_MOD_HASTE_RATING_SHORT=20}}
 assert(m.replacementDelta("haste",{slots={16,17}},before,{ITEM_MOD_HASTE_RATING_SHORT=50},function(link) return stats[link] end,46)==2)

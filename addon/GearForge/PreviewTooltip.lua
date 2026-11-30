@@ -18,16 +18,19 @@ local function number(v)
     if type(v)=="number" and v==v and v~=math.huge and v~=-math.huge then return v end
 end
 local function settings()
-    if type(GearForgeSettings)~="table" then GearForgeSettings={mode="auto"} end
+    if type(GearForgeSettings)~="table" then GearForgeSettings={} end
+    if GearForgeSettings.mode==nil then GearForgeSettings.mode="off" end
     return GearForgeSettings
 end
 function M.refresh(snapshot)
     M.spell=nil
+    M.coverage=ns.TalentResolver and ns.TalentResolver.inspect(snapshot) or nil
     M.bags=snapshot.bags or {}
     local row,mode=ns.PreviewProfile.resolve(ns.SpellModel.known(snapshot),settings())
     M.mode=mode
-    if not row then return false,mode end
+    if mode=="off" then return false,mode end
     if not M.install() then M.mode="hook_unavailable";return false,M.mode end
+    if not row then return false,mode end
     M.spell=row
     return true,row.name
 end
@@ -37,35 +40,45 @@ function M.select(snapshot,id)
     if not M.install() then return false,tr("API de tooltip no disponible.","Tooltip API unavailable.") end
     local s=settings()
     s.mode="manual";s.spellId=id
+    M.invalidate()
     return M.refresh(snapshot)
 end
 function M.disable()
     local s=settings()
     s.mode="off";s.spellId=nil
-    M.spell=nil;M.mode="off"
+    M.invalidate();M.mode="off"
 end
-function M.auto(snapshot)
+function M.enableAuto()
     local s=settings()
     s.mode="auto";s.spellId=nil
+    M.invalidate()
+end
+function M.auto(snapshot)
+    M.enableAuto()
     return M.refresh(snapshot)
 end
-function M.invalidate() M.spell=nil;M.bags=nil end
+function M.invalidate()
+    M.spell=nil;M.bags=nil;M.coverage=nil;M.mode=nil
+    if ns.simulations then ns.simulations:invalidate() end
+end
 function M.targetOffset()
     local value=settings().targetOffset
     return type(value)=="number" and value>=0 and value<=3 and value==math.floor(value) and value or 0
 end
 function M.cycleTarget()
     settings().targetOffset=(M.targetOffset()+1)%4
+    if ns.simulations then ns.simulations:invalidate() end
 end
 function M.status()
     local s=settings()
-    if s.mode=="off" then return tr("Tooltip: desactivado","Tooltip: off") end
-    if not M.spell then return tr("Tooltip: sin perfil compatible","Tooltip: no supported profile") end
-    return tr("Tooltip: ","Tooltip: ")..M.spell.name.." ("..
+    if s.mode=="off" then return tr("Diagnostico parcial: desactivado","Partial diagnostic: off") end
+    if not M.spell then return tr("Diagnostico parcial: sin perfil compatible","Partial diagnostic: no supported profile") end
+    return tr("Diagnostico parcial: ","Partial diagnostic: ")..M.spell.name.." ("..
         (M.mode=="manual" and tr("manual","manual") or tr("auto","auto"))..")"
 end
 local function append(tooltip)
-    if tooltip~=GameTooltip or not M.spell or InCombatLockdown() then return end
+    if tooltip~=GameTooltip or InCombatLockdown() then return end
+    if not M.spell and M.mode~="unsupported" and M.mode~="manual_unavailable" then return end
     -- Avoid duplicate lines if tooltip processors run more than once.
     local name=tooltip:GetName()
     if name and tooltip.NumLines then
@@ -81,12 +94,23 @@ local function append(tooltip)
     local info=(C_Item and C_Item.GetItemInfo) or GetItemInfo
     local itemName,_,_,_,minLevel,_,_,_,loc=safe(info,item)
     local level=number(UnitLevel("player"))
-    if not itemName or not loc or not level or not number(minLevel) or minLevel>level then return end
+    if not itemName or not loc or loc=="" or not level or not number(minLevel) or minLevel>level then return end
+    if not M.spell then
+        tooltip:AddLine("GearForge | "..tr("Cobertura","Coverage"),1,.82,.35)
+        tooltip:AddLine(tr("Perfil no compatible: rendimiento no calculado.","Unsupported profile: performance not calculated."),1,.93,.75,true)
+        tooltip:Show()
+        return
+    end
     local equipped={}
+    if type(GetInventoryItemLink)~="function" or type(GetInventoryItemID)~="function" then return end
     for slot=1,18 do
-        local raw=safe(GetInventoryItemLink,"player",slot)
+        local ok,raw=pcall(GetInventoryItemLink,"player",slot)
+        local idOK,id=pcall(GetInventoryItemID,"player",slot)
+        if not ok or not idOK or (id~=nil and number(id)==nil) then return end
         local old=payload(raw)
         if raw and not old then return end
+        if id and id~=0 and not old then return end
+        if old and not id then return end
         if old then
             local oldName,_,_,_,_,_,_,_,oldLoc=safe(info,old)
             if not oldName or not oldLoc then return end
@@ -117,8 +141,10 @@ local function append(tooltip)
     local cast=type(detail)=="table" and number(detail.castTime)
     local power=number(safe(GetSpellBonusDamage,spell.school))
     if not cast or not power then return end
-    local liveHaste=number(safe(UnitSpellHaste,"player"))
-    local hit=number(safe(GetSpellHitModifier))
+    local ratingHaste=CR_HASTE_SPELL and number(safe(GetCombatRatingBonus,CR_HASTE_SPELL))
+    local hitModifier=number(safe(GetSpellHitModifier))
+    local hitRating=CR_HIT_SPELL and number(safe(GetCombatRatingBonus,CR_HIT_SPELL))
+    local hit=hitModifier and hitRating and hitModifier+hitRating
     local crit=number(safe(GetSpellCritChance,spell.school))
     local target=level+M.targetOffset()
     -- Explicit ordinary magic assumption: 150% crit, zero resistance.
@@ -141,7 +167,7 @@ local function append(tooltip)
             local haste=ratingDelta(case,"haste")
             local newCast=cast
             if haste~=nil and haste~=0 then
-                newCast=ns.RatingModel.castAfter(cast,liveHaste,haste)
+                newCast=ns.RatingModel.castAfter(cast,ratingHaste,haste)
             end
             -- If the haste change is ambiguous or cannot be projected, do not report a number.
             local r=delta~=nil and haste~=nil and newCast and ns.DirectPreview.compare(spell.id,level,power,0,delta,cast,newCast)
@@ -199,6 +225,13 @@ local function append(tooltip)
     tooltip:AddLine(tr("Parcial: sin rotación, maná ni efectos especiales.",
         "Partial: no rotation, mana or special effects."),1,.93,.75,true)
     tooltip:AddLine(tr("Sin resistencias ni multiplicadores de atributos/talentos.","No resistance or attribute/talent multipliers."),1,.93,.75,true)
+    if M.coverage then
+        if not M.coverage.mappingComplete then
+            tooltip:AddLine(tr("Captura de talentos no resuelta.","Talent capture unresolved."),1,.93,.75,true)
+        elseif #M.coverage.unresolved>0 then
+            tooltip:AddLine(tr("Efectos de talentos pendientes: ","Unresolved talent effects: ")..#M.coverage.unresolved,1,.93,.75,true)
+        end
+    end
     tooltip:AddLine(tr("Compatibilidad no verificada.","Equip legality not verified."),1,.93,.75,true)
     tooltip:Show()
 end

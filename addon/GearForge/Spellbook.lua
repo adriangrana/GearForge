@@ -4,32 +4,52 @@ local M = {}
 ns.Spellbook = M
 local function call(fn,...)
     if type(fn)~="function" then return nil end
-    local ok,a,b,c=pcall(fn,...)
-    if ok then return a,b,c end
+    local ok,a,b,c,d=pcall(fn,...)
+    if ok then return a,b,c,d end
 end
 local function plain(v,t)
     if issecretvalue and issecretvalue(v) then return nil end
+    if t=="number" and (v~=v or v==math.huge or v==-math.huge) then return nil end
     if type(v)==t then return v end
 end
 local function num(fn,...) return plain(call(fn,...),"number") end
 function M.capture()
-    local data={status="unavailable",entries={},schools={},resources={},stats={}}
+    local data={status="unavailable",entries={},schools={},resources={},stats={},attributes={}}
     local p,t=call(UnitPowerType,"player")
     data.primaryPowerType=plain(p,"number")
     data.primaryPowerToken=plain(t,"string")
-    if data.primaryPowerType~=nil then data.resources[tostring(p)]={maximum=num(UnitPowerMax,"player",p)} end
+    if data.primaryPowerType~=nil then
+        data.resources[tostring(p)]={maximum=num(UnitPowerMax,"player",p),current=num(UnitPower,"player",p)}
+    end
     local mana=num(UnitPowerMax,"player",0)
-    if mana and mana>0 then data.resources["0"]={maximum=mana} end
+    if mana and mana>0 then data.resources["0"]={maximum=mana,current=num(UnitPower,"player",0)} end
+    local idleRegen,castingRegen=call(GetManaRegen)
+    data.manaRegen={outOfCastingPerSecond=plain(idleRegen,"number"),whileCastingPerSecond=plain(castingRegen,"number"),
+        provenance="client_effective_observation"}
+    local idlePower,activePower=call(GetPowerRegen)
+    data.powerRegen={inactivePerSecond=plain(idlePower,"number"),activePerSecond=plain(activePower,"number"),
+        provenance="client_effective_observation"}
     data.stats.health=num(UnitHealthMax,"player")
+    data.stats.currentHealth=num(UnitHealth,"player")
     data.stats.meleeCritPct=num(GetCritChance)
     data.stats.rangedCritPct=num(GetRangedCritChance)
     data.stats.hastePct=num(UnitSpellHaste,"player")
     data.stats.spellHitModifier=num(GetSpellHitModifier)
+    data.stats.spellHitRatingPct=CR_HIT_SPELL and num(GetCombatRatingBonus,CR_HIT_SPELL)
+    data.stats.spellHasteRatingPct=CR_HASTE_SPELL and num(GetCombatRatingBonus,CR_HASTE_SPELL)
+    if data.stats.spellHitModifier and data.stats.spellHitRatingPct then
+        data.stats.spellHitPct=data.stats.spellHitModifier+data.stats.spellHitRatingPct
+    end
     data.stats.healingPower=num(GetSpellBonusHealing)
     data.stats.dodgePct=num(GetDodgeChance)
     data.stats.parryPct=num(GetParryChance)
     data.stats.blockPct=num(GetBlockChance)
-    for i=1,5 do data.stats["attribute"..i]=plain(select(2,call(UnitStat,"player",i)),"number") end
+    for index=1,5 do
+        local base,effective,positive,negative=call(UnitStat,"player",index)
+        data.stats["attribute"..index]=plain(effective,"number")
+        data.attributes[tostring(index)]={base=plain(base,"number"),effective=plain(effective,"number"),
+            positive=plain(positive,"number"),negative=plain(negative,"number"),provenance="client_reported_not_gear_decomposed"}
+    end
     local base,pos,neg=call(UnitAttackPower,"player")
     if plain(base,"number") and plain(pos,"number") and plain(neg,"number") then data.stats.attackPower=base+pos+neg end
     for school=2,7 do data.schools[tostring(school)]={power=num(GetSpellBonusDamage,school),critPct=num(GetSpellCritChance,school)} end
@@ -58,6 +78,7 @@ function M.capture()
                     end
                     data.entries[tostring(slot)]=row
                     count=count+1
+                elseif plain(kind,"number")==nil then incomplete=incomplete+1
                 else skipped=skipped+1 end
             end
         else incomplete=incomplete+1 end

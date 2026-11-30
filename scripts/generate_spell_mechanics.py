@@ -1,0 +1,130 @@
+"""Extract pinned spell masks, costs and raw talent effects for native mechanic handlers."""
+import argparse
+import hashlib
+import json
+import re
+from pathlib import Path
+
+from scripts.generate_direct_spell_data import BLOB, extract, num
+from scripts.generate_talent_data import CLASSES, REVISION, ROOT, render as render_talents
+
+ITEM_BLOB = "f9ed5ac208fd4563b9eafeb02cc8eb239015e293"
+
+
+def item_effects(raw):
+    digest = hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()
+    if digest != ITEM_BLOB:
+        raise ValueError("Unexpected upstream item blob")
+    catalog = json.loads(raw)
+    item = next(item for item in catalog["items"] if item["id"] == 18820)
+    effect, = item["itemEffects"]
+    if effect["buffId"] != 23271 or set(effect["scalingOptions"]) != {"0"}:
+        raise ValueError("Unexpected on-use effect")
+    return {18820: {"requiredLevel": item["reqLvl"], "effect": effect}}
+
+
+def class_flags(line):
+    match = re.search(r"ClassFlags: core.ClassFlags\{Family: (\d+)(?:, Mask: \[4\]uint32\{([^}]*)\})?\}", line)
+    mask = [0, 0, 0, 0]
+    if not match:
+        return {"family": 0, "mask": mask}
+    if match[2]:
+        for entry in match[2].split(","):
+            index, value = entry.split(":")
+            mask[int(index)] = int(value.strip(), 0)
+    return {"family": int(match[1]), "mask": mask}
+
+
+def curve_rows(text):
+    if not re.fullmatch(r"[\s{},.\d+eE-]+", text):
+        raise ValueError("Invalid numeric talent curve")
+    return json.loads(text.replace("{", "[").replace("}", "]"))
+
+
+def power_rows(line):
+    if not line:
+        return []
+    rows = re.findall(r"\{([^{}]*)\}", line.split("Powers: []Power{", 1)[1])
+    return [{key: float(num("{" + row + "}", field)) for key, field in
+             (("type", "Type"), ("cost", "Cost"), ("costPerLevel", "CostPerLevel"),
+              ("costPct", "CostPct"), ("perSecond", "PerSecond"))} for row in rows]
+
+
+def lua(value):
+    if isinstance(value, dict):
+        return "{" + ",".join(f"[{lua(key)}]={lua(item)}" for key, item in value.items()) + "}"
+    if isinstance(value, list):
+        return "{" + ",".join(lua(item) for item in value) + "}"
+    return json.dumps(value, ensure_ascii=True, allow_nan=False)
+
+
+def render(raw, sources, reference, items):
+    direct = extract(raw)
+    render_talents(sources, reference)
+    spell_ids = {int(re.search(r"\[(\d+)\]", line)[1]) for line in direct}
+    text = raw.decode()
+    rows = re.split(r"\n\t(?=\{ID: \d+, Name: )", text.split("var generatedCurves")[0])[1:]
+    rows = {int(num(row.splitlines()[0], "ID")): row.splitlines() for row in rows}
+    spell_ids.update(spell for spell, lines in rows.items()
+                     if class_flags(lines[0])["family"] == 3
+                     and any("Type: dbcenums.E_SCHOOL_DAMAGE," in line for line in lines))
+    curves = {int(spell): curve_rows(values) for spell, values in
+              re.findall(r"^\s*(\d+):\s*(\{\{[^\n]+\}\}),", text.split("var generatedCurves")[1], re.MULTILINE)}
+    talents = {}
+    for cls in CLASSES:
+        for tree in json.loads(sources[cls]):
+            for talent in tree["talents"]:
+                spell = talent["spellId"]
+                if spell not in rows:
+                    continue
+                effects = []
+                lines = [line for line in rows[spell] if re.match(r"^\t\t\t\{ID: \d+, SpellID: ", line)]
+                for position, line in enumerate(lines):
+                    curve = curves.get(spell, [])
+                    values = curve[position] if position < len(curve) else [float(num(line, "BasePoints"))] * talent["maxPoints"]
+                    if len(values) != talent["maxPoints"]:
+                        raise ValueError(f"Curve rank mismatch: {spell}")
+                    aura = re.search(r"Aura: dbcenums\.(\w+)", line)
+                    kind = re.search(r"Type: dbcenums\.(\w+)", line)
+                    effects.append({"id": int(num(line, "ID")), "type": kind[1],
+                                    "aura": aura[1] if aura else "", "misc": int(num(line, "Misc")),
+                                    "flags": class_flags(line), "values": values})
+                talents[spell] = effects
+    spells = {}
+    for spell in sorted(spell_ids):
+        lines = rows[spell]
+        head = lines[0]
+        power = next((line for line in lines if "Powers: []Power{" in line), "")
+        spells[spell] = {"flags": class_flags(head), "powers": power_rows(power),
+                         "category": int(num(head, "Category")),
+                         "categoryCooldownMs": int(num(head, "CategoryCooldownMs"))}
+    lines = ["local _,ns=...", "ns.SpellMechanicData={", f"revision={lua(REVISION)},",
+             f"blob={lua(BLOB)},", 'coverage="raw_effects_not_combat_certified",', "spells={"]
+    lines.extend(f"[{spell}]={lua(row)}," for spell, row in spells.items())
+    lines.append("},talents={")
+    lines.extend(f"[{spell}]={lua(effects)}," for spell, effects in sorted(talents.items()))
+    lines.extend(["},", f"itemBlob={lua(ITEM_BLOB)},", f"items={lua(items)}", "}", ""])
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--talents", type=Path, default=ROOT / ".gearforge/upstream-talents")
+    parser.add_argument("--output", type=Path, default=ROOT / "addon/GearForge/SpellMechanicData.lua")
+    parser.add_argument("--items", type=Path, default=ROOT / ".gearforge/db-v1.0.19.json")
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    sources = {cls: (args.talents / (cls.lower() + ".json")).read_bytes() for cls in CLASSES}
+    reference = json.loads((ROOT / "simulator/data/talents_v1_0_19.json").read_text(encoding="utf-8"))
+    output = render(args.source.read_bytes(), sources, reference, item_effects(args.items.read_bytes()))
+    if args.check:
+        if args.output.read_text(encoding="utf-8") != output:
+            raise ValueError("Generated spell mechanics are stale")
+    else:
+        args.output.write_text(output, encoding="utf-8", newline="\n")
+    print(f"Verified pinned spell mechanics: {args.output}")
+
+
+if __name__ == "__main__":
+    main()

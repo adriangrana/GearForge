@@ -1,0 +1,20 @@
+local ns={}
+assert(loadfile("addon/GearForge/EventQueue.lua"))("GearForge",ns)
+local queue=ns.EventQueue.new()
+queue:push(10,0,"decision")
+queue:push(10,3,"tick")
+queue:push(10,3,"expire")
+queue:push(5,0,"earlier")
+assert(queue:count()==4 and queue:peek().kind=="earlier")
+assert(queue:pop().kind=="earlier")
+assert(queue:pop().kind=="tick")
+assert(queue:pop().kind=="expire")
+assert(queue:pop().kind=="decision")
+assert(queue:pop()==nil)
+assert(not pcall(function() queue:push(9,0,"past") end))
+assert(not pcall(function() queue:push(0/0,0,"nan") end))
+queue=ns.EventQueue.new()
+for index=1000,1,-1 do queue:push(index,0,tostring(index)) end
+for index=1,1000 do assert(queue:pop().at==index) end
+queue:push(1001,0,"cleanup");queue:clear();assert(queue:count()==0)
+print("event queue ordering tests passed")

@@ -1,4 +1,7 @@
 local ns={}
+assert(loadfile("addon/GearForge/EventQueue.lua"))("GearForge",ns)
+assert(loadfile("addon/GearForge/ResourceModel.lua"))("GearForge",ns)
+assert(loadfile("addon/GearForge/APL.lua"))("GearForge",ns)
 assert(loadfile("addon/GearForge/CombatKernel.lua"))("GearForge",ns)
 assert(loadfile("addon/GearForge/PerformanceCompare.lua"))("GearForge",ns)
 local function profile(damage)
@@ -19,4 +22,20 @@ local changed=profile(100);changed.durationMs=20000
 assert(not pcall(ns.PerformanceCompare.newJob,profile(100),changed,2,12345))
 changed=profile(100);changed.source="game"
 assert(not pcall(ns.PerformanceCompare.newJob,profile(100),changed,2,12345))
+local first,second=profile(100),profile(110)
+local isolated=ns.PerformanceCompare.newJob(first,second,2,12345)
+second.actions[1].min=1000;second.actions[1].max=1000
+while not isolated:stepEvents(1) do end
+assert(isolated:result().metrics.dps.delta==5)
+first.apl={{action="action",condition={op="gte",left={kind="timeMs"},right=5000}}}
+assert(not pcall(ns.PerformanceCompare.newJob,first,second,2,12345))
+local cancelled=ns.PerformanceCompare.newJob(profile(100),profile(100),2,12345)
+cancelled:stepEvents(1);cancelled:cancel()
+assert(not pcall(function() cancelled:result() end))
+assert(not pcall(function() cancelled:stepEvents(1) end))
+local stochastic=profile(100)
+stochastic.actions[1].hit=.75;stochastic.actions[1].crit=.25
+local identical=ns.PerformanceCompare.newJob(stochastic,stochastic,50,12345)
+while not identical:stepEvents(7) do end
+assert(identical:result().metrics.dps.delta==0 and identical:result().metrics.dps.deltaSE==0)
 print("paired performance tests passed")

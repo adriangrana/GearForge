@@ -3,6 +3,10 @@ local _, ns = ...
 local GF = {}
 local inWorld = false
 local frame = CreateFrame("Frame")
+if ns.SimulationRunner and type(debugprofilestop)=="function" then
+    ns.simulations=ns.SimulationRunner.new({clock=debugprofilestop})
+    frame:SetScript("OnUpdate",function() ns.simulations:tick() end)
+end
 local arrayMT = {}
 local function array() return setmetatable({}, arrayMT) end
 local function quote(s)
@@ -39,6 +43,13 @@ local function safe(fn, ...)
 end
 local function readable(v)
     return not (issecretvalue and issecretvalue(v))
+end
+local function observed(warnings,label,fn,...)
+    if type(fn)=="function" then
+        local ok,value=pcall(fn,...)
+        if ok and readable(value) then return value end
+    end
+    warnings[#warnings+1]=label
 end
 local function item(link, id, location, slot, bag, count)
     if not readable(link) or not readable(id) then return nil end
@@ -114,9 +125,13 @@ function GF.capture()
     local _, race = UnitRace("player")
     local version, build, _, interface = GetBuildInfo()
     for slot=1,19 do
-        local id = safe(GetInventoryItemID, "player", slot)
-        local link = safe(GetInventoryItemLink, "player", slot)
+        local label="inventory_unavailable:"..slot
+        local id = observed(warnings,label,GetInventoryItemID, "player", slot)
+        local link = observed(warnings,label,GetInventoryItemLink, "player", slot)
         local entry = item(link,id,"equipped",slot)
+        if entry and (not entry.itemString or not entry.equipLoc or not entry.stats) then
+            warnings[#warnings+1]="item_unavailable:equipped:"..slot
+        end
         if entry then equipped[#equipped+1] = entry end
     end
     if C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo then
@@ -125,9 +140,13 @@ function GF.capture()
             local slots = safe(C_Container.GetContainerNumSlots, bag)
             if slots == nil then warnings[#warnings+1] = "bag_unavailable:" .. bag end
             for slot=1,slots or 0 do
-                local info = safe(C_Container.GetContainerItemInfo, bag, slot)
+                local info = observed(warnings,"container_slot_unavailable:"..bag..":"..slot,
+                    C_Container.GetContainerItemInfo, bag, slot)
                 if info then
                     local entry = item(info.hyperlink,info.itemID,"bag",slot,bag,info.stackCount)
+                    if not entry or not entry.itemString then
+                        warnings[#warnings+1]="item_unavailable:bag:"..bag..":"..slot
+                    end
                     if entry then bags[#bags+1] = entry end
                 end
             end
@@ -137,7 +156,7 @@ function GF.capture()
     end
     local talents, talentStatus, talentReason = captureTalents()
     local snapshot = {
-        schemaVersion=2, addonVersion="0.1.17-alpha", capturedAt=time(),
+        schemaVersion=2, addonVersion="0.1.18-alpha", capturedAt=time(),
         client={version=version,build=build,interface=interface,locale=GetLocale()},
         character={name=UnitName("player"), realm=GetRealmName(), class=class, race=race, level=UnitLevel("player")},
         equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, talentReason=talentReason, warnings=warnings,
@@ -190,7 +209,7 @@ local function show(mode)
         p:SetScript("OnDragStop", p.StopMovingOrSizing)
         local title = p:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
         title:SetPoint("TOPLEFT",16,-15)
-        title:SetText("GearForge | 0.1.17 alpha")
+        title:SetText("GearForge | 0.1.18 alpha")
         local close = CreateFrame("Button",nil,p,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT",-2,-2)
         local status = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -261,7 +280,10 @@ frame:RegisterEvent("PLAYER_LOGOUT")
 pcall(frame.RegisterEvent,frame,"SPELLS_CHANGED")
 pcall(frame.RegisterEvent,frame,"TRAIT_CONFIG_UPDATED")
 pcall(frame.RegisterEvent,frame,"ACTIVE_COMBAT_CONFIG_CHANGED")
-frame:SetScript("OnEvent",function(_,event)
+for _,event in ipairs({"UNIT_AURA","UNIT_STATS","UNIT_ATTACK_POWER","UNIT_RANGED_ATTACK_POWER",
+    "UNIT_MAXPOWER","COMBAT_RATING_UPDATE","PLAYER_REGEN_DISABLED"}) do pcall(frame.RegisterEvent,frame,event) end
+frame:SetScript("OnEvent",function(_,event,unit)
+    if event:match("^UNIT_") and unit~="player" then return end
     if event == "PLAYER_LOGOUT" or event == "PLAYER_LEAVING_WORLD" then
         inWorld = false
         ns.PreviewTooltip.invalidate()
@@ -275,7 +297,7 @@ frame:SetScript("OnEvent",function(_,event)
             end)
         end
     elseif inWorld then
-        if event=="BAG_UPDATE_DELAYED" or event=="SPELLS_CHANGED" or event=="TRAIT_CONFIG_UPDATED" or event=="ACTIVE_COMBAT_CONFIG_CHANGED" or event=="PLAYER_LEVEL_UP" or event=="PLAYER_EQUIPMENT_CHANGED" then ns.PreviewTooltip.invalidate() end
+        ns.PreviewTooltip.invalidate()
         schedule()
     end
 end)

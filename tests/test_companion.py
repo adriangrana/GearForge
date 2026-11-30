@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from companion.snapshots import load_snapshot, discover
+from companion.snapshots import load_snapshot, discover, read_all, validate
 from companion.gear import compare
 
 
@@ -50,6 +50,31 @@ class CompanionTests(unittest.TestCase):
         self.assertTrue(result["rows"][0]["baseline"])
         self.assertEqual(result["rows"][2]["delta"]["ITEM_MOD_SPELL_POWER_SHORT"], -2)
         self.assertIn("No DPS", result["warning"])
+
+    def test_malformed_items_are_rejected(self):
+        for field, value in (("slot", []), ("slot", True), ("itemString", []),
+                             ("name", {}), ("stats", {"power": float("nan")})):
+            with self.subTest(field=field, value=value):
+                snapshot = fixture()
+                snapshot["equipped"][0][field] = value
+                with self.assertRaises(ValueError):
+                    validate(snapshot)
+        snapshot = fixture()
+        snapshot["character"]["level"] = True
+        with self.assertRaises(ValueError):
+            validate(snapshot)
+
+    def test_bad_record_does_not_hide_healthy_record(self):
+        with TemporaryDirectory() as directory:
+            bad, good = Path(directory) / "bad.json", Path(directory) / "good.json"
+            snapshot = fixture()
+            snapshot["equipped"][0]["slot"] = []
+            bad.write_text(json.dumps(snapshot), encoding="utf-8")
+            good.write_text(json.dumps(fixture()), encoding="utf-8")
+            records, errors = read_all([bad, good])
+            self.assertEqual(len(errors), 1)
+            self.assertEqual(len(records), 1)
+            self.assertEqual(len(compare(records[0]["snapshot"])["rows"]), 3)
 
 
 if __name__ == "__main__":

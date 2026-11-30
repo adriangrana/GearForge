@@ -15,6 +15,10 @@ def parse_link(item):
         raise ValueError("Item link disagrees with captured IDs")
     if any(number(i) for i in (3,4,5,6,8)):
         raise ValueError("Unmapped gem or instance fields")
+    if number(11) != 0 or number(12) not in (0, 1):
+        raise ValueError("Unmapped upgrade or difficulty context")
+    if not 0 <= number(9) <= 60 or number(10) < 0:
+        raise ValueError("Invalid link level or specialization context")
     count = number(13)
     if not 0 <= count <= 64 or len(fields) < 14+count:
         raise ValueError("Invalid bonus list length")

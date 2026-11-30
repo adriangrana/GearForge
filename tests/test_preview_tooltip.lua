@@ -1,0 +1,84 @@
+local ns={}
+GetLocale=function() return "enUS" end
+InCombatLockdown=function() return false end
+UnitLevel=function() return 46 end
+IsPlayerSpell=function() return true end
+GetSpellBonusDamage=function() return 100 end
+GetSpellHitModifier=function() return 0 end
+GetSpellCritChance=function() return 0 end
+UnitSpellHaste=function() return 30 end
+CR_HIT_SPELL,CR_HASTE_SPELL=8,20
+GetCombatRatingBonus=function(kind) return kind==CR_HIT_SPELL and 4 or 0 end
+C_Spell={GetSpellInfo=function() return {castTime=2500} end}
+GetInventoryItemLink=function(_,slot) return slot==1 and "item:1" or nil end
+GetInventoryItemID=function(_,slot) return slot==1 and 1 or nil end
+GetItemInfo=function(link) return link,nil,1,1,1,nil,nil,nil,"INVTYPE_HEAD" end
+GetItemStats=function() return {} end
+local handler,lines=nil,{}
+GameTooltip={
+    HookScript=function(_,_,callback) handler=callback end,
+    GetName=function() return "FixtureTooltip" end,
+    NumLines=function() return #lines end,
+    GetItem=function() return "Candidate","item:2" end,
+    AddLine=function(_,text)
+        lines[#lines+1]=text
+        _G["FixtureTooltipTextLeft"..#lines]={GetText=function() return text end}
+    end,
+    AddDoubleLine=function(self,left,right) self:AddLine(left..": "..right) end,
+    Show=function() end,
+}
+for _,file in ipairs({"DirectSpellData","SpellModel","DirectPreview","MagicOutcome","RatingModel","SwapModel","PreviewProfile","PreviewTooltip"}) do
+    assert(loadfile("addon/GearForge/"..file..".lua"))("GearForge",ns)
+end
+local tooltip=ns.PreviewTooltip
+GearForgeSettings=nil
+local enabled,initialMode=tooltip.refresh({bags={}})
+assert(not enabled and initialMode=="off" and handler==nil,"partial diagnostic must require opt-in for new settings")
+GearForgeSettings={targetOffset=2,customPreference=true}
+tooltip.refresh({bags={}})
+assert(GearForgeSettings.mode=="off" and GearForgeSettings.targetOffset==2 and GearForgeSettings.customPreference)
+GearForgeSettings={mode="manual",spellId=10179,targetOffset=3,customPreference=true}
+tooltip.disable();tooltip.enableAuto()
+assert(GearForgeSettings.mode=="auto" and GearForgeSettings.spellId==nil)
+assert(GearForgeSettings.targetOffset==3 and GearForgeSettings.customPreference)
+assert(tooltip.install() and handler)
+tooltip.spell={id=10179,name="Fixture spell",school=5};tooltip.mode="auto"
+GearForgeSettings.targetOffset=0
+local observedHit,observedHaste
+local compare=ns.MagicOutcome.compare
+ns.MagicOutcome.compare=function(result,level,target,hit,...)
+    observedHit=hit
+    return compare(result,level,target,hit,...)
+end
+handler(GameTooltip)
+assert(observedHit==4,"equipped spell hit rating must be included")
+assert(#lines>0)
+local count=#lines
+handler(GameTooltip);assert(#lines==count,"duplicate tooltip lines")
+lines={}
+GetCombatRatingBonus=function() return nil end
+handler(GameTooltip);assert(#lines==0,"missing hit API must not fabricate hit")
+GetCombatRatingBonus=function(kind) return kind==CR_HIT_SPELL and 4 or 0 end
+GetItemStats=function(link) return link=="item:2" and {ITEM_MOD_HASTE_RATING_SHORT=100} or {} end
+local castAfter=ns.RatingModel.castAfter
+ns.RatingModel.castAfter=function(cast,rating,delta)
+    observedHaste=rating
+    return castAfter(cast,rating,delta)
+end
+handler(GameTooltip)
+assert(observedHaste==0 and #lines>0,"haste projection must exclude multiplicative buffs")
+lines={}
+GetInventoryItemLink=function() error("API not ready") end
+handler(GameTooltip);assert(#lines==0,"inventory failure must not be treated as empty equipment")
+lines={};tooltip.invalidate();handler(GameTooltip);assert(#lines==0)
+tooltip.mode="unsupported";handler(GameTooltip)
+assert(#lines==2 and lines[2]:find("Unsupported profile",1,true))
+local invalidations=0
+ns.simulations={invalidate=function() invalidations=invalidations+1 end}
+tooltip.cycleTarget();tooltip.invalidate();tooltip.disable()
+assert(invalidations==3)
+handler=nil;tooltip.installed=false;GearForgeSettings.mode="auto"
+ns.SpellModel.known=function() return {} end
+local supported,mode=tooltip.refresh({bags={}})
+assert(not supported and mode=="unsupported" and handler,"unsupported characters still need a coverage hook")
+print("native tooltip adapter tests passed")

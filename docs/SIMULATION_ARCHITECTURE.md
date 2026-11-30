@@ -10,7 +10,7 @@ All playable Forever classes, races, levels 1–60, roles, valid builds, learned
 - Validation: unit and regression tests, parity against upstream for supported level-60 scenarios, real-client evidence for lower levels, explicit coverage matrix across every class/role/level and unsupported-effects gating. Never silently approximate unknown mechanics.
 - Release: real client testing, automatic packaging and review for CurseForge. No public exposure of local character data by default.
 
-Current: read-only addon and companion, static Mage weapon comparisons, generic spellbook capture pending client validation. No universal simulator yet.
+Current: standalone generic native gear-stat UI and optional direct-spell diagnostic; optional Mage-oriented companion; defensive snapshot capture; shared component engine with channels, mana five-second/tick rules, strict APL subset translation, temporary direct power, sourced static mage talent effects and one catalog-base item on-use. Nine-class talent-tree inference does not certify a role or build. The incremental paired runner preserves talent/rank/resource contracts. No native complete game combat profile or universal simulator is validated. See COVERAGE_MATRIX.md.
 
 ## Product deployment decision
 
