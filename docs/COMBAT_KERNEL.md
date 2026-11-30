@@ -13,3 +13,5 @@ Run from repository root with Lua 5.1+:
     lua tests/test_combat_kernel.lua
 
 The fixture is synthetic and not a player's character.
+
+Paired performance comparison: PerformanceCompare.lua runs baseline and alternative with matching duration and action IDs, paired trial seeds, mean absolute/relative delta and standard error of paired differences. Synthetic-only; does not establish equivalence of real encounter or item legality. No tooltip results are enabled yet.

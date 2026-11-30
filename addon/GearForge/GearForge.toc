@@ -12,4 +12,5 @@ CaptureGuard.lua
 GearOptions.lua
 GearWindow.lua
 CombatKernel.lua
+PerformanceCompare.lua
 Core.lua
