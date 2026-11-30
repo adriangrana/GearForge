@@ -8,9 +8,14 @@ local function integer(value,minimum,maximum)
     return type(value)=="number" and value>=minimum and value<=maximum and value%1==0
 end
 
+local function lookup(id)
+    if ns.SpellMechanicData.specialItems[id] then return nil,"unsupported_item_effect" end
+    return ns.SpellMechanicData.staticItems[id],"unsupported_item"
+end
+
 local function resolve(item,slot,level)
-    local catalog=ns.SpellMechanicData.items[item.id]
-    if not catalog or not catalog.stats then return nil,"unsupported_item" end
+    local catalog,reason=lookup(item.id)
+    if not catalog then return nil,reason end
     if catalog.slot~=slot or level<catalog.requiredLevel then return nil,"unsupported_item_slot_or_level" end
     if item.itemLevel~=catalog.itemLevel then return nil,"unsupported_item_scaling" end
     local payload=item.itemString
@@ -71,9 +76,9 @@ function M.resolvePair(snapshot,bag,slot)
         end
     end
     if not selected then return nil,"missing_bag_item" end
-    local catalog=ns.SpellMechanicData.items[selected.id]
-    local destination=catalog and catalog.slot
-    if not destination then return nil,"unsupported_item" end
+    local catalog,reason=lookup(selected.id)
+    if not catalog then return nil,reason end
+    local destination=catalog.slot
     local replacement,reason=resolve(selected,destination,snapshot.character.level)
     if not replacement then return nil,reason end
     alternative[destination]=replacement

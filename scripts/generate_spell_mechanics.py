@@ -9,6 +9,31 @@ from scripts.generate_direct_spell_data import BLOB, extract, num
 from scripts.generate_talent_data import CLASSES, REVISION, ROOT, render as render_talents
 
 ITEM_BLOB = "f9ed5ac208fd4563b9eafeb02cc8eb239015e293"
+STATIC_SLOTS = {1: 1, 2: 2, 3: 3, 4: 15, 5: 5, 6: 9, 7: 10, 8: 6, 9: 7, 10: 8}
+STATIC_STATS = {"2", "3", "4", "5", "13", "17", "18", "27"}
+
+
+def static_equipment(rows):
+    static, special = {}, {}
+    for row in rows:
+        item_id = row["id"]
+        if row.get("itemEffects") or row.get("pseudoStats") or row.get("setId") or row.get("setName"):
+            special[item_id] = True
+            continue
+        item_type = row.get("type")
+        slot = STATIC_SLOTS.get(item_type)
+        scaling = row["scalingOptions"]
+        if (slot is None or row.get("armorType") != (None if item_type == 2 else 1)
+                or set(scaling) != {"0"} or "reqLvl" not in row
+                or any(row.get(field) for field in ("randomSuffixOptions", "classAllowlist", "unique",
+                       "factionRestriction", "limitCategory", "requiredProfession", "qualityModifier",
+                       "procRate", "mobTypes", "spellSchool", "areaTypes", "creatureFamilies"))):
+            continue
+        base = scaling["0"]
+        stats = base.get("stats", {})
+        if set(base) <= {"ilvl", "randPropPoints", "stats"} and set(stats) <= STATIC_STATS:
+            static[item_id] = {"requiredLevel": row["reqLvl"], "itemLevel": base["ilvl"], "slot": slot, "stats": stats}
+    return static, special
 
 
 def item_effects(raw):
@@ -20,17 +45,8 @@ def item_effects(raw):
     effect, = item["itemEffects"]
     if effect["buffId"] != 23271 or set(effect["scalingOptions"]) != {"0"}:
         raise ValueError("Unexpected on-use effect")
-    result = {18820: {"requiredLevel": item["reqLvl"], "effect": effect}}
-    for item_id, item_type, slot, armor in ((22403, 2, 2, None), (18814, 2, 2, None), (10041, 1, 1, 1),
-                                            (10019, 7, 10, 1), (10021, 5, 5, 1), (272411, 4, 15, 1),
-                                            (18405, 8, 6, 1)):
-        row = next(row for row in catalog["items"] if row["id"] == item_id)
-        if (row["type"] != item_type or row.get("armorType") != armor or set(row["scalingOptions"]) != {"0"}
-                or any(row.get(field) for field in ("itemEffects", "setName", "randomSuffixOptions", "classAllowlist"))):
-            raise ValueError(f"Unsupported properties in static item {item_id}")
-        base = row["scalingOptions"]["0"]
-        result[item_id] = {"requiredLevel": row["reqLvl"], "itemLevel": base["ilvl"], "slot": slot, "stats": base["stats"]}
-    return result
+    static, special = static_equipment(catalog["items"])
+    return {18820: {"requiredLevel": item["reqLvl"], "effect": effect}}, static, special
 
 
 def class_flags(line):
@@ -170,8 +186,15 @@ def render(raw, sources, reference, items):
         buffs[spell] = {"class": "MAGE", "group": "arcaneIntellect", "stat": "intellect",
                         "level": int(num(rows[spell][0], "SpellLevel")),
                         "value": int(num(effect, "BasePoints"))}
+    effects, static, special = items
     lines.extend(["},", f"frost={lua(frost)},", f"buffs={lua(buffs)},",
-                  f"itemBlob={lua(ITEM_BLOB)},", f"items={lua(items)}", "}", ""])
+                  f"itemBlob={lua(ITEM_BLOB)},", f"items={lua(effects)},", "staticItems={"])
+    lines.extend(f"[{item}]={lua(row)}," for item, row in sorted(static.items()))
+    lines.extend(["},", "specialItems={"])
+    ids = sorted(special)
+    lines.extend(",".join(f"[{item}]=true" for item in ids[start:start + 12]) + ","
+                 for start in range(0, len(ids), 12))
+    lines.extend(["},", "}", ""])
     return "\n".join(lines)
 
 

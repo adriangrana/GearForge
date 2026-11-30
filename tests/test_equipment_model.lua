@@ -1,6 +1,6 @@
 local ns={}
 for _,name in ipairs({"SpellMechanicData","BuffModel","EquipmentModel","MagicOutcome","EventQueue","ResourceModel","APL",
-    "TalentData","TalentResolver","TalentEffects","CombatKernel","DirectSpellData","SpellModel","FrostReference"}) do
+    "TalentData","TalentResolver","TalentEffects","CombatKernel","DirectSpellData","SpellModel","CharacterStats","FrostReference"}) do
     assert(loadfile("addon/GearForge/"..name..".lua"))("GearForge",ns)
 end
 local function neck(id,level,location,slot,bag)
@@ -18,6 +18,13 @@ assert(after.stats.stamina==7 and after.stats.intellect==7 and after.stats.spell
 assert(before.slots[2].itemString==snapshot.equipped[1].itemString)
 assert(after.slots[2].sourceSlot==7 and after.slots[2].sourceBag==0)
 assert(snapshot.equipped[1].id==22403)
+snapshot.bags[2]=neck(4045,42,"bag",8,0)
+local _,wrist=model.resolvePair(snapshot,0,8)
+assert(wrist.slots[9].id==4045 and wrist.stats.intellect==16 and wrist.stats.armor==24)
+snapshot.bags[2]=neck(18820,66,"bag",8,0)
+local special,specialReason=model.resolvePair(snapshot,0,8)
+assert(not special and specialReason=="unsupported_item_effect")
+snapshot.bags[2]=nil
 snapshot.bags[1].itemString="item:18814::::::::60::::1:101"
 local missing,reason=model.resolvePair(snapshot,0,7)
 assert(not missing and reason=="unsupported_item_modifier")

@@ -215,7 +215,7 @@ function M.show(snapshot,refresh)
     M.rows=ns.GearOptions.build(snapshot,dual);M.page=1;M.selected=nil
     local c=snapshot.character
     p.status:SetText((c.name or "").." · "..c.class.." · "..tr("Nivel ","Level ")..c.level.."  |  "..#snapshot.bags.." "..tr("entradas en bolsas","bag entries"))
-    p.previewStatus:SetText(ns.PreviewTooltip.status())
+    p.previewStatus:SetText(ns.PreviewTooltip.performanceStatus())
     p.targetButton:SetText(tr("Objetivo +","Target +")..ns.PreviewTooltip.targetOffset())
     p.previewToggle:SetText(type(GearForgeSettings)=="table" and GearForgeSettings.mode=="off" and tr("Activar diagnostico","Enable diagnostic") or tr("Quitar diagnostico","Disable diagnostic"))
     M.render();p:Show()

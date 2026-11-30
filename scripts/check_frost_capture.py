@@ -56,7 +56,7 @@ def native_runner(rotation, target_count=1):
     load = runtime.eval('function(path, ns) assert(loadfile(path))("GearForge", ns) end')
     for module in ("SpellMechanicData", "BuffModel", "EquipmentModel", "MagicOutcome", "EventQueue",
                    "ResourceModel", "APL", "TalentData", "TalentResolver", "TalentEffects", "CombatKernel",
-                   "DirectSpellData", "SpellModel", "FrostReference"):
+                   "DirectSpellData", "SpellModel", "CharacterStats", "FrostReference"):
         load((ROOT / "addon" / "GearForge" / f"{module}.lua").as_posix(), namespace)
     policy = runtime.table_from(rotation, recursive=True)
     run = runtime.eval('''function(ns, capture, rotation, duration, bag, slot, iterations, seed, targetCount)

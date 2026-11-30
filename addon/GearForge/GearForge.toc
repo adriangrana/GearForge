@@ -27,6 +27,7 @@ SimulationRunner.lua
 DirectSpellData.lua
 SpellModel.lua
 MagicOutcome.lua
+CharacterStats.lua
 FrostReference.lua
 DirectPreview.lua
 RatingModel.lua

@@ -10,8 +10,8 @@ Acceptance: automatic, standalone, mechanically justified gear comparisons. No s
 | M3 | Talent ID resolution, effective/base stat provenance, attribute/buff interactions | Nine-class tree inference; static effects from 15 Mage, 2 Warlock and 1 Priest handler execute; full build legality/effects pending |
 | M4 | Conditional APL, learned-rank resolution, invariant policy across variants | Strict subset with physical resources and single-target periodic activity/duration; explicit learned-rank ladders; no complete class policy or production profile builder |
 | M5 | All class/tree/level profiles, weapons, pets, racials, healing and mitigation | Not implemented |
-| M6 | Legal equipment resolver, paired seeds, combinations, optimizer, uncertainty | Paired component comparisons preserve talents/ranks/resource models; one on-use item component; legal optimizer absent |
-| M7 | Automatic tooltip integration, frame budget, queue, cancellation, bounded complete-key cache | Native runner/cache wired to frames/invalidation; partial diagnostic opt-in; no certified game jobs submitted |
+| M6 | Legal equipment resolver, paired seeds, combinations, optimizer, uncertainty | Catalog-derived static cloth and neck items in single slots; special effects fail closed; legal optimizer absent |
+| M7 | Automatic tooltip integration, frame budget, queue, cancellation, bounded complete-key cache | **Not complete:** character performance is not integrated into the tooltip or equipment comparison. The frame runner and opt-in partial diagnostic do not fulfill this milestone. |
 | M8 | Native encounter/profile config, Quick Sim, Top Gear, progress, results and coverage | Native static gear UI only |
 | M9 | Parity, performance, API mocks, all-level observations, coverage certification | Unit regression baseline only |
 | M10 | Clean licensed ZIP, migration/localization, live install and release review | Licensed TOC-versioned ZIP tested; not release-ready |

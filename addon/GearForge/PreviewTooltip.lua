@@ -28,7 +28,6 @@ function M.refresh(snapshot)
     M.bags=snapshot.bags or {}
     local row,mode=ns.PreviewProfile.resolve(ns.SpellModel.known(snapshot),settings())
     M.mode=mode
-    if mode=="off" then return false,mode end
     if not M.install() then M.mode="hook_unavailable";return false,M.mode end
     if not row then return false,mode end
     M.spell=row
@@ -76,9 +75,13 @@ function M.status()
     return tr("Diagnostico parcial: ","Partial diagnostic: ")..M.spell.name.." ("..
         (M.mode=="manual" and tr("manual","manual") or tr("auto","auto"))..")"
 end
+function M.performanceStatus()
+    return tr("Rendimiento del personaje no calculado: sin perfil validado.",
+        "Character performance not calculated: no validated profile.")
+end
 local function append(tooltip)
     if tooltip~=GameTooltip or InCombatLockdown() then return end
-    if not M.spell and M.mode~="unsupported" and M.mode~="manual_unavailable" then return end
+    if not M.mode or M.mode=="hook_unavailable" then return end
     -- Avoid duplicate lines if tooltip processors run more than once.
     local name=tooltip:GetName()
     if name and tooltip.NumLines then
@@ -97,7 +100,7 @@ local function append(tooltip)
     if not itemName or not loc or loc=="" or not level or not number(minLevel) or minLevel>level then return end
     if not M.spell then
         tooltip:AddLine("GearForge | "..tr("Cobertura","Coverage"),1,.82,.35)
-        tooltip:AddLine(tr("Perfil no compatible: rendimiento no calculado.","Unsupported profile: performance not calculated."),1,.93,.75,true)
+        tooltip:AddLine(M.performanceStatus(),1,.93,.75,true)
         tooltip:Show()
         return
     end
@@ -233,6 +236,7 @@ local function append(tooltip)
         end
     end
     tooltip:AddLine(tr("Compatibilidad no verificada.","Equip legality not verified."),1,.93,.75,true)
+    tooltip:AddLine(M.performanceStatus(),1,.93,.75,true)
     tooltip:Show()
 end
 function M.install()

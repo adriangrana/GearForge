@@ -49,6 +49,8 @@ No push, publication, game installation or live-client validation performed. No 
 
 ## Saved Handoff
 
+The pinned catalog now generates 319 static records for ten single slots, replacing the seven-ID allowlist. It separates set and special-effect records; unsupported effects block the capture-based performance comparison. Dual slots, weapons, restrictions and unsupported attributes remain outside this import. `CharacterStats` owns the level-60 Human/Gnome/Dwarf derivation, sourced from the pinned `sim/core/base_stats.go`, `racials.go` and `mana.go`; it rejects missing race/level inputs instead of using level-60 defaults. The single-target residual check now isolates cast-count differences (see [validation](VALIDATION_REPORT.md)). M7 remains incomplete: the tooltip and gear window show an explicit no-validated-profile status, not certified DPS.
+
 Latest tests: 47 Python methods with the optional CLI regression enabled and 21 Lua scripts, all pass. All addon modules syntax-load with Lua 5.1. Development ZIP path: dist/GearForge-0.1.18-alpha.zip, ignored by Git. Source talent JSON, the pinned upstream checkout and the verified CLI live only in ignored .gearforge/. Requirements-dev pins Lupa 2.6; the player package does not contain it.
 
 Focused continuation command: `python scripts/test_lua.py tests/test_resource_model.lua tests/test_talent_effects.lua tests/test_combat_kernel.lua tests/test_apl.lua`. Follow the independent work and evidence gates; do not restart the audit or relabel this checkpoint as a finished simulator. No character name is part of the engine/profile rules.

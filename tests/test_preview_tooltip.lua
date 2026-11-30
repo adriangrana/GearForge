@@ -33,7 +33,10 @@ end
 local tooltip=ns.PreviewTooltip
 GearForgeSettings=nil
 local enabled,initialMode=tooltip.refresh({bags={}})
-assert(not enabled and initialMode=="off" and handler==nil,"partial diagnostic must require opt-in for new settings")
+assert(not enabled and initialMode=="off" and handler,"coverage must not opt in to the partial diagnostic")
+handler(GameTooltip)
+assert(#lines==2 and lines[2]==tooltip.performanceStatus())
+lines={}
 GearForgeSettings={targetOffset=2,customPreference=true}
 tooltip.refresh({bags={}})
 assert(GearForgeSettings.mode=="off" and GearForgeSettings.targetOffset==2 and GearForgeSettings.customPreference)
@@ -72,7 +75,7 @@ GetInventoryItemLink=function() error("API not ready") end
 handler(GameTooltip);assert(#lines==0,"inventory failure must not be treated as empty equipment")
 lines={};tooltip.invalidate();handler(GameTooltip);assert(#lines==0)
 tooltip.mode="unsupported";handler(GameTooltip)
-assert(#lines==2 and lines[2]:find("Unsupported profile",1,true))
+assert(#lines==2 and lines[2]==tooltip.performanceStatus())
 local invalidations=0
 ns.simulations={invalidate=function() invalidations=invalidations+1 end}
 tooltip.cycleTarget();tooltip.invalidate();tooltip.disable()
