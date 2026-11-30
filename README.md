@@ -73,3 +73,7 @@ Run `python -m simulator.catalog --download` once to fetch the pinned official d
 ### Talent capture diagnostics (0.1.5-alpha)
 
 The addon no longer refreshes character data during PLAYER_LOGOUT, when trait APIs may be unavailable. It persists the last in-world capture; a delayed login refresh and PLAYER_ENTERING_WORLD help initialization. Use /gearforge status before /reload to inspect talent status and reason. Audit --summary now reports gear independently of talent failures; no simulation is enabled by incomplete talent data. Live confirmation required.
+
+## Standalone addon-first preview (0.1.7-alpha)
+
+`/gearforge` opens a native equipment comparison window for all classes, with searchable bag alternatives, paired weapon swaps, per-slot replacements, item quality colors and tooltips, and positive/negative captured-stat deltas. No companion installation is required. This is an unweighted item-stat comparison, not a DPS recommendation. Class/proficiency, uniqueness, set bonuses, effects, enchant differences and exceptional weapon rules are not fully validated. The previous Mage-only text diagnostic remains at `/gearforge weapons`; `/gearforge export` still supports the optional local companion. Run `lua tests/test_gear_options.lua` when a Lua interpreter is installed. Native UI requires live validation.

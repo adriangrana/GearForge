@@ -11,3 +11,7 @@ All playable Forever classes, races, levels 1–60, roles, valid builds, learned
 - Release: real client testing, automatic packaging and review for CurseForge. No public exposure of local character data by default.
 
 Current: read-only addon and companion, static Mage weapon comparisons, generic spellbook capture pending client validation. No universal simulator yet.
+
+## Product deployment decision
+
+The public CurseForge addon is the primary product: standalone read-only comparison in the client, with no external service or Python dependency. Companion is optional advanced/developer analysis. Native addon runtime cannot execute the Go CLI; actual DPS inside the addon would require a separately validated Lua-compatible model or compatible imported results. Do not claim external simulation is native or live. Prioritize generic equipment comparisons and explicit scope before exposing a simulated performance score.

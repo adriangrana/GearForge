@@ -60,10 +60,10 @@ local function item(link, id, location, slot, bag, count)
     local source = payload or link or id
     local infoFn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if type(infoFn) == "function" then
-        local ok, name, _, quality, ilvl, minLevel, _, _, _, equipLoc, _, _, classID, subclassID = pcall(infoFn, source)
+        local ok, name, _, quality, ilvl, minLevel, _, _, _, equipLoc, icon, _, classID, subclassID = pcall(infoFn, source)
         if ok and name then
             result.name, result.quality, result.itemLevel, result.minLevel = name, quality, ilvl, minLevel
-            result.equipLoc, result.classId, result.subclassId = equipLoc, classID, subclassID
+            result.equipLoc, result.classId, result.subclassId, result.icon = equipLoc, classID, subclassID, icon
         end
     end
     if not result.name and type(link) == "string" then result.name = link:match("%[(.-)%]") end
@@ -137,7 +137,7 @@ function GF.capture()
     end
     local talents, talentStatus, talentReason = captureTalents()
     local snapshot = {
-        schemaVersion=2, addonVersion="0.1.6-alpha", capturedAt=time(),
+        schemaVersion=2, addonVersion="0.1.7-alpha", capturedAt=time(),
         client={version=version,build=build,interface=interface,locale=GetLocale()},
         character={name=UnitName("player"), realm=GetRealmName(), class=class, race=race, level=UnitLevel("player")},
         equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, talentReason=talentReason, warnings=warnings,
@@ -168,6 +168,10 @@ end
 local function show(mode)
     local snapshot, encoded = refresh()
     if not snapshot then return end
+    if mode == "gear" then
+        ns.GearWindow.show(snapshot,function() show("gear") end)
+        return
+    end
     if not GF.panel then
         local p = CreateFrame("Frame", "GearForgeExportFrame", UIParent, "BackdropTemplate")
         p:SetSize(620, 410)
@@ -182,7 +186,7 @@ local function show(mode)
         p:SetScript("OnDragStop", p.StopMovingOrSizing)
         local title = p:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
         title:SetPoint("TOPLEFT",16,-15)
-        title:SetText("GearForge | 0.1.6 alpha")
+        title:SetText("GearForge | 0.1.7 alpha")
         local close = CreateFrame("Button",nil,p,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT",-2,-2)
         local status = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -272,5 +276,6 @@ SlashCmdList.GEARFORGE = function(msg)
     elseif msg == "spellbook" then show("spellbook")
     elseif msg == "spells" then show("spells")
     elseif msg == "export" then show("export")
-    else show("compare") end
+    elseif msg == "weapons" then show("compare")
+    else show("gear") end
 end
