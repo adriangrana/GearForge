@@ -53,12 +53,15 @@ function M.new(pools,startMs)
         self:gain(key,amount)
         self.refunded[key]=self.refunded[key]+self.values[key]-before
     end
+    local channelManaRate
     local function credit(key,to)
         local pool=pools[key]
         local elapsed=to-credited[key]
         if elapsed<=0 then return end
         local amount
-        if pool.model=="mana_five_second" then
+        if key=="mana" and channelManaRate then
+            amount=elapsed*channelManaRate/1000
+        elseif pool.model=="mana_five_second" then
             local castingMs=math.max(0,math.min(to,suppressed[key])-credited[key])
             amount=(castingMs*pool.castingPerSecond+(elapsed-castingMs)*pool.idlePerSecond)/1000
         else amount=elapsed*(pool.regenPerSecond or 0)/1000 end
@@ -95,6 +98,10 @@ function M.new(pools,startMs)
         self.values[key]=math.max(0,self.values[key]-amount)
         self.spent[key]=self.spent[key]+amount
     end
+    function manager:beginManaChannel(rate)
+        credit("mana",now)
+        channelManaRate=rate
+    end
     function manager:endChannel()
         for key,pool in pairs(pools) do
             if pool.model=="mana_five_second" then
@@ -102,6 +109,7 @@ function M.new(pools,startMs)
                 suppressed[key]=fiveSecond[key]
             end
         end
+        channelManaRate=nil
     end
     function manager:availableAt(key,desired)
         local pool=pools[key]

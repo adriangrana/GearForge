@@ -104,7 +104,16 @@ Sources at 933a712647a31ac12184a430ad664a904ec385f6: `sim/core/mana.go`; `sim/co
 | 120 s | 151.559 / 154.526 | 151.249 / 154.112 |
 | 300 s | 87.261 / 88.818 | 87.118 / 88.733 |
 
-- These are WoWSims totals, not native comparisons. The fixtures share the schema of exported captures but contain no live data. To test a local export, pass `--capture` and `--bag-slot BAG SLOT`; supply the pinned APL via `--apl` if the reference checkout is elsewhere. The script does not read SavedVariables or add effective client stats on top of catalog stats.
+- Adding `--compare-native --output .gearforge/frost-matrix-native.local.json` runs all 16 cases in Lua 5.1 and the CLI, 100 trials each, seed `12345`, initial distance 28 yards, one level-63 target, and no incoming damage. The APL is loaded by its pinned digest. Read Leyline `1259705` is unavailable to Human; the `>=3` AoE group is unreachable; neither is treated as an implemented effect. The JSON retains both engines' totals and action rows.
+
+| Duration | Preset Lua, base / alt | Point unspent Lua, base / alt |
+| --- | ---: | ---: |
+| 30 s | 255.06 / 260.41 | 252.86 / 258.96 |
+| 60 s | 232.94 / 239.70 | 226.81 / 231.06 |
+| 120 s | 149.99 / 153.04 | 148.74 / 152.46 |
+| 300 s | 85.63 / 87.22 | 85.32 / 87.51 |
+
+- Lua minus WoWSims ranges from -17.60 to +0.61 DPS; the largest absolute difference is 1.62 combined standard errors, computed from the two engines' per-trial variances, not paired seeds or an equivalence margin. The implementation corrects Barrier's multiplicative aura factors, the direct damage spread, Arcane Subtlety's zero-resistance piercing and the continuous gem ranges. These data do not establish equivalence or client DPS, especially for Ice Lance (`1238153`, `1238154`).
 - `python -B scripts/test_lua.py`: 21 passed. Prepull fixtures verify the zero-time missile impact, payment before pull, and timing resolved after Improved Frostbolt, without enabling the full Frost APL in Lua.
 
 ### Unverified Acceptance

@@ -98,6 +98,35 @@ snapshot.talents[6]={definitionId=135296,rank=1}
 snapshot.spellbook.entries[4]={id=12472,passive=false}
 local withSnap=assert(ns.FrostReference.buildCapturePair(snapshot,0,7,encounter)).baseline
 assert(withSnap.actions[6].cooldownMs==600000 and ns.CombatKernel.simulate(withSnap,12345).actions.coldSnap.casts==1)
+snapshot.spellbook.entries[#snapshot.spellbook.entries+1]={id=1953,passive=false}
+snapshot.spellbook.entries[#snapshot.spellbook.entries+1]={id=13033,passive=false}
+snapshot.spellbook.entries[#snapshot.spellbook.entries+1]={id=12051,passive=false}
+snapshot.talents[7]={definitionId=135292,rank=1}
+local previousDuration=encounter.durationMs
+encounter.durationMs=30000
+encounter.distanceYards=28;encounter.frostPolicy="frost_movement_reference"
+local moved=assert(ns.FrostReference.buildCapturePair(snapshot,0,7,encounter)).baseline
+assert(moved.prepull[1].action=="iceBarrier" and moved.prepull[3].action=="blink" and moved.prepull[3].atMs==-1000)
+local opened=ns.CombatKernel.simulate(moved,12345)
+assert(opened.actions.iceBarrier.casts==1 and opened.actions.blink.casts==1 and opened.actions.frostbolt.casts>1)
+assert(opened.actions.manaGem8008.casts==1 and not opened.actions.manaGem8007)
+local ruby=ns.SpellMechanicData.frost.manaGems[1]
+assert(ruby.item==8008 and ruby.min==1000 and ruby.max==1200)
+snapshot.talents[8]={definitionId=135340,rank=5}
+snapshot.talents[9]={definitionId=135333,rank=3}
+snapshot.talents[10]={definitionId=135342,rank=2}
+local meditating=assert(ns.FrostReference.buildCapturePair(snapshot,0,7,encounter)).baseline
+assert(meditating.resources.mana.castingPerSecond>0 and meditating.actions[1].freeManaAura=="clearcasting")
+assert(math.abs(meditating.actions[1].pierceShare-15/514)<1e-10)
+assert(meditating.actions[1].procs[3].chance==.1)
+meditating.actions[1].procs[3].chance=1
+assert(ns.CombatKernel.simulate(meditating,12345).actions.clearcasting.casts>0)
+snapshot.talents[7]=nil
+snapshot.talents[8]=nil
+snapshot.talents[9]=nil
+snapshot.talents[10]=nil
+encounter.durationMs=previousDuration
+encounter.distanceYards=10;encounter.frostPolicy="ice_lance_oracle_reference"
 snapshot.bags[1]=neck(10041,50,"bag",7,0)
 local helm=assert(ns.FrostReference.buildCapturePair(snapshot,0,7,encounter)).alternative
 assert(helm.equipment.slots[1].id==10041 and helm.equipment.slots[2].id==22403)

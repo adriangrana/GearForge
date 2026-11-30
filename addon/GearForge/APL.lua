@@ -177,6 +177,10 @@ function M.fromUpstream(rotation,profile)
             assert(not registry[action.aura.spellId],"ambiguous upstream aura mapping")
             registry[action.aura.spellId]=action.aura.id
             if not action.aura.target then auraDurations[action.aura.spellId]=action.aura.durationMs end
+            if action.aura.aliasSpellId then
+                assert(not registry[action.aura.aliasSpellId],"ambiguous upstream aura alias")
+                registry[action.aura.aliasSpellId]=action.aura.id
+            end
         end
     end
     for _,group in ipairs(rotation.groups or {}) do
@@ -214,6 +218,9 @@ function M.fromUpstream(rotation,profile)
         assert(timeField,"unsupported upstream prepull value")
         fields(value,{spellId=true})
         local action=assert(spells[identifier(value.spellId)],"unknown upstream prepull spell")
+        if timeField=="travelMs" and action.projectileYardsPerSecond then
+            return math.floor(profile.distanceYards*1000/action.projectileYardsPerSecond)/1000
+        end
         return (action[timeField] or 0)/1000
     end
     local prepull={}
@@ -336,23 +343,44 @@ function M.fromUpstream(rotation,profile)
             assert(entry.hide==nil or type(entry.hide)=="boolean","invalid upstream hidden action")
             if not entry.hide then
                 local action=entry.action
-                fields(action,{condition=true,castSpell=true,channelSpell=true,groupReference=true})
+                fields(action,{condition=true,castSpell=true,channelSpell=true,groupReference=true,autocastOtherCooldowns=true})
                 local guard=condition(action.condition,1)
                 if parent then guard=guard and {op="and",args={parent,guard}} or parent end
-                local choices=(action.castSpell and 1 or 0)+(action.channelSpell and 1 or 0)+(action.groupReference and 1 or 0)
+                local choices=(action.castSpell and 1 or 0)+(action.channelSpell and 1 or 0)
+                    +(action.groupReference and 1 or 0)+(action.autocastOtherCooldowns and 1 or 0)
                 assert(choices==1,"invalid upstream APL action")
                 if action.groupReference then
                     fields(action.groupReference,{groupName=true})
                     local name=action.groupReference.groupName
                     assert(groups[name] and not activeGroups[name],"missing or recursive upstream APL group")
-                    activeGroups[name]=true;append(groups[name],guard,depth+1);activeGroups[name]=nil
+                    local unreachable=profile.context and profile.context.oracleFrostMatrix and name=="AOE"
+                        and guard and guard.op=="gte" and type(guard.left)=="table" and guard.left.kind=="targetCount"
+                        and guard.right==3 and profile.targetCount==1
+                    if not unreachable then
+                        activeGroups[name]=true;append(groups[name],guard,depth+1);activeGroups[name]=nil
+                    end
+                elseif action.autocastOtherCooldowns then
+                    fields(action.autocastOtherCooldowns,{})
+                    assert(profile.autocastManaGems==true and profile.resources.mana,"unconfigured upstream autocast")
+                    for _,candidate in ipairs(profile.actions) do
+                        if candidate.manaRestore then
+                            local fits={op="lte",left={kind="resource",id="mana"},
+                                right=profile.resources.mana.max-candidate.manaRestore.max}
+                            policy[#policy+1]={action=candidate.id,condition=guard and {op="and",args={guard,fits}} or fits}
+                        end
+                    end
                 else
                     local cast=action.castSpell or action.channelSpell
                     fields(cast,action.channelSpell and {spellId=true,interruptIf=true,allowRecast=true} or {spellId=true})
-                    local mapped=spells[identifier(cast.spellId)]
-                    assert(mapped and mapped.enabled~=false,"upstream APL spell unavailable")
-                    assert(not action.channelSpell or mapped.channel,"upstream channel has no implementation")
-                    policy[#policy+1]={action=mapped.id,condition=guard,interruptIf=condition(cast.interruptIf,1),allowRecast=cast.allowRecast}
+                    local spellId=identifier(cast.spellId)
+                    local mapped=spells[spellId]
+                    local unlearned=not mapped and not action.channelSpell and spellId==1259705 and profile.context
+                        and profile.context.oracleFrostMatrix
+                    if not unlearned then
+                        assert(mapped and mapped.enabled~=false,"upstream APL spell unavailable")
+                        assert(not action.channelSpell or mapped.channel,"upstream channel has no implementation")
+                        policy[#policy+1]={action=mapped.id,condition=guard,interruptIf=condition(cast.interruptIf,1),allowRecast=cast.allowRecast}
+                    end
                     assert(#policy<=100,"excessive upstream APL actions")
                 end
             end

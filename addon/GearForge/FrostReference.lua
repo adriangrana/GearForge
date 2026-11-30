@@ -44,9 +44,11 @@ local function buildProfile(snapshot,stats,encounter,withChill)
             travelMs=math.floor(encounter.distanceYards*1000/28),hit=stats.hit,crit=stats.crit,critMultiplier=1.5,
             costTiming="completion",costs={mana=power.cost},gains={}}},
         upstreamAPL={type="TypeAPL",priorityList={{action={castSpell={spellId={spellId=id}}}}}}}
+    local blinkOpener=encounter.frostPolicy=="frost_movement_reference"
     if withChill then
         local cone=ns.SpellMechanicData.frost.cone
-        if character.level<cone.level or encounter.distanceYards>cone.range or not bounded(encounter.reactionMs,0,5000)
+        if character.level<cone.level or (not blinkOpener and encounter.distanceYards>cone.range)
+            or not bounded(encounter.reactionMs,0,5000)
             or encounter.reactionMs%1~=0 then return nil,"unsupported_cone_encounter" end
         local coneId=ns.SpellModel.learnedRank(snapshot,{10161})
         if not coneId then return nil,"cone_not_learned" end
@@ -74,7 +76,7 @@ local function buildProfile(snapshot,stats,encounter,withChill)
             lhs={auraNumStacks={sourceUnit={type="CurrentTarget"},auraId={spellId=12579},includeReactionTime=true}},
             rhs={const={val=tostring(rankStacks)}}}},castSpell={spellId={spellId=coneId}}}})
     end
-    local withLance=withChill and encounter.frostPolicy=="ice_lance_oracle_reference"
+    local withLance=withChill and (encounter.frostPolicy=="ice_lance_oracle_reference" or blinkOpener)
     if withChill and (encounter.frostPolicy=="winter_chill_fingers_reference" or withLance) then
         local rank
         for _,talent in ipairs(talents.unresolved) do if talent.field=="fingersOfFrost" then rank=talent.rank end end
@@ -132,6 +134,90 @@ local function buildProfile(snapshot,stats,encounter,withChill)
             end
         end
     end
+    if blinkOpener then
+        local blinkId=ns.SpellModel.learnedRank(snapshot,{1953})
+        if not blinkId then return nil,"blink_not_learned" end
+        local barrierId=ns.SpellModel.learnedRank(snapshot,{13033})
+        local barrierTalent
+        for _,talent in ipairs(talents.unresolved) do if talent.field=="iceBarrier" then barrierTalent=true end end
+        if not barrierId or not barrierTalent then return nil,"ice_barrier_not_learned" end
+        local blink=ns.SpellMechanicData.frost.blink
+        if encounter.distanceYards~=28 or id~=10181 then return nil,"unsupported_blink_opener" end
+        profile.distanceYards=encounter.distanceYards
+        local bolt,cone,lance=profile.actions[1],profile.actions[2],profile.actions[5]
+        bolt.travelMs=nil;bolt.projectileYardsPerSecond=28
+        lance.travelMs=nil;lance.projectileYardsPerSecond=ns.SpellMechanicData.frost.iceLance.speed
+        cone.maxRangeYards=ns.SpellMechanicData.frost.cone.range
+        for _,action in ipairs({bolt,cone,lance}) do
+            action.directVariance=ns.SpellMechanicData.frost.directVariance[action.spellId]
+        end
+        profile.actions[#profile.actions+1]={id="blink",spellId=blinkId,kind="utility",castMs=0,gcdMs=blink.gcdMs,
+            cooldownMs=blink.cooldownMs,min=0,max=0,hit=1,crit=0,critMultiplier=1,
+            costs={mana=math.floor(stats.baseMana*blink.baseManaPct/100+.5)},gains={},
+            movement={leapYards=blink.leapYards,durationMs=blink.durationMs},
+            aura={id="blink",spellId=blinkId,durationMs=blink.durationMs,maxStacks=1,stacks=1}}
+        local barrier=ns.SpellMechanicData.frost.barrier
+        local barrierMultiplier=barrier.damageMultiplier
+        profile.actions[#profile.actions+1]={id="iceBarrier",spellId=barrierId,kind="utility",castMs=0,gcdMs=barrier.gcdMs,
+            cooldownMs=barrier.cooldownMs,min=0,max=0,hit=1,crit=0,critMultiplier=1,costs={mana=barrier.mana},gains={},
+            aura={id="iceBarrier",spellId=1326891,aliasSpellId=barrierId,durationMs=barrier.durationMs,maxStacks=1,stacks=1,
+                damageMultiplier={[id]=barrierMultiplier,[cone.spellId]=barrierMultiplier,[lance.spellId]=barrierMultiplier}}}
+        if profile.actions[6].id=="coldSnap" then table.insert(profile.actions[6].resetCooldowns,"iceBarrier") end
+        local function beforePull(value) return {math={op="OpMul",lhs=value,rhs={const={val="-1"}}}} end
+        local boltRef={spellId={spellId=id}}
+        local blinkRef={spellId={spellId=blinkId}}
+        local barrierRef={spellId={spellId=barrierId}}
+        local boltStart={math={op="OpAdd",lhs={spellCastTime=boltRef},rhs={spellTravelTime=boltRef}}}
+        profile.upstreamAPL.prepullActions={
+            {action={castSpell=barrierRef},doAtValue=beforePull({math={op="OpAdd",lhs=boltStart,
+                rhs={spellGcdHastedDuration=barrierRef}}})},
+            {action={castSpell=boltRef},doAtValue=beforePull(boltStart)},
+            {action={castSpell=blinkRef},doAtValue=beforePull({auraDuration={auraId={spellId=blinkId}}})}}
+        table.insert(profile.upstreamAPL.priorityList,#profile.upstreamAPL.priorityList,{action={castSpell=barrierRef,
+            condition={cmp={op="OpLe",lhs={auraRemainingTime={auraId={spellId=1326891}}},rhs={const={val="3"}}}}}})
+        local evocationId=ns.SpellModel.learnedRank(snapshot,{12051})
+        if not evocationId then return nil,"evocation_not_learned" end
+        local evocation=ns.SpellMechanicData.frost.evocation
+        profile.actions[#profile.actions+1]={id="evocation",spellId=evocationId,kind="utility",castMs=0,gcdMs=evocation.gcdMs,
+            cooldownMs=evocation.cooldownMs,min=0,max=0,hit=1,crit=0,critMultiplier=1,costs={},gains={},
+            channel={intervalMs=evocation.intervalMs,ticks=evocation.durationMs/evocation.intervalMs,
+                min=0,max=0,hit=1,crit=0,critMultiplier=1,manaRegenPerSecond=stats.idleRegen*evocation.multiplier}}
+        table.insert(profile.upstreamAPL.priorityList,1,{action={condition={cmp={op="OpLe",lhs={currentManaPercent={}},
+            rhs={const={val="5%"}}}},channelSpell={spellId={spellId=evocationId},
+            interruptIf={cmp={op="OpGe",lhs={currentManaPercent={}},rhs={const={val="99%"}}}}}}})
+        profile.autocastManaGems=true
+        local previous
+        for _,gem in ipairs(ns.SpellMechanicData.frost.manaGems) do
+            local gemId="manaGem"..gem.item
+            profile.actions[#profile.actions+1]={id=gemId,itemId=gem.item,kind="utility",castMs=0,gcdMs=0,
+                cooldownMs=120000,min=0,max=0,hit=1,crit=0,critMultiplier=1,costs={},gains={},
+                sharedCooldown={id="mana_gem",durationMs=120000},oneUse=true,requiresUsed=previous,
+                manaRestore={min=gem.min,max=gem.max}}
+            previous=gemId
+        end
+        table.insert(profile.upstreamAPL.priorityList,2,{action={condition={auraIsActive={
+            auraId={spellId=400669},includeReactionTime=true}},autocastOtherCooldowns={}}})
+        for _,talent in ipairs(talents.unresolved) do
+            if talent.field=="arcaneConcentration" then
+                local clear=ns.SpellMechanicData.frost.clearcasting
+                local chance=ns.SpellMechanicData.talents[talent.spellId][1].values[talent.rank]/100
+                profile.actions[#profile.actions+1]={id="clearcasting",kind="utility",triggeredOnly=true,
+                    castMs=0,gcdMs=0,cooldownMs=0,min=0,max=0,hit=1,crit=0,critMultiplier=1,costs={},gains={},
+                    aura={id="clearcasting",spellId=12536,durationMs=clear.durationMs,maxStacks=1,stacks=1}}
+                for _,action in ipairs({bolt,cone,lance}) do
+                    action.freeManaAura="clearcasting"
+                    action.procs=action.procs or (action.proc and {action.proc} or {})
+                    action.proc=nil
+                    table.insert(action.procs,{trigger="hit",chance=chance,icdMs=clear.icdMs,action="clearcasting",group="mage_clearcast"})
+                end
+            end
+        end
+        profile.context.noIncomingDamage=true
+        if encounter.oracleRotation then
+            profile.upstreamAPL=encounter.oracleRotation
+            profile.context.oracleFrostMatrix=true
+        end
+    end
     local prepared=ns.CombatKernel.prepare(profile)
     if not prepared.talentCoverage.effectsComplete then return nil,"unresolved_reference_talents",prepared.talentCoverage end
     return prepared
@@ -152,7 +238,8 @@ local function deriveMage60(equipment,miss,buffs,racial)
     return {provenance="base_without_talents",spellPower=gear.spellPower or 0,
         hit=math.min(1,1-miss+(gear.hitRating or 0)/1000),
         crit=(base.critPct+(racial.spellCritPct or 0)+intellect*base.critPctPerIntellect)/100,
-        castHaste=1,mana=(base.mana-280+15*intellect)*(racial.manaMultiplier or 1),castingRegen=0,idleRegen=6.25+spirit/8},
+        castHaste=1,baseMana=base.mana,mana=(base.mana-280+15*intellect)*(racial.manaMultiplier or 1),
+        castingRegen=0,idleRegen=6.25+spirit/8},
         {base=base,racial={spiritMultiplier=racial.spiritMultiplier,spellCritPct=racial.spellCritPct,
             intellectOffset=racial.intellectOffset,manaMultiplier=racial.manaMultiplier},
             equipment=gear,selfBuffs=buffs.selfBuffs,externalBuffs=buffs.externalBuffs,
@@ -169,7 +256,8 @@ function M.buildCapturePair(snapshot,bag,slot,encounter)
     if not buffs then return nil,buffError end
     if encounter.frostPolicy~=nil and encounter.frostPolicy~="winter_chill_reference"
         and encounter.frostPolicy~="winter_chill_fingers_reference"
-        and encounter.frostPolicy~="ice_lance_oracle_reference" then return nil,"unsupported_frost_policy" end
+        and encounter.frostPolicy~="ice_lance_oracle_reference" and encounter.frostPolicy~="frost_movement_reference" then
+        return nil,"unsupported_frost_policy" end
     local miss=ns.MagicOutcome.baseMiss(character.level,encounter.targetLevel)
     if not miss then return nil,"invalid_reference_encounter" end
     local before,after=ns.EquipmentModel.resolvePair(snapshot,bag,slot)

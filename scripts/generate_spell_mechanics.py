@@ -124,6 +124,34 @@ def render(raw, sources, reference, items):
     buffs = {}
     frost["fingers"] = {"auraId": 400669, "durationMs": int(num(rows[400669][0], "DurationMs"))}
     frost["coldSnapCooldownMs"] = int(num(rows[12472][0], "CooldownMs"))
+    blink = rows[1953]
+    frost["blink"] = {key: int(num(blink[0], field)) for key, field in
+                      (("durationMs", "DurationMs"), ("gcdMs", "GCDMs"), ("cooldownMs", "CategoryCooldownMs"))}
+    frost["blink"]["leapYards"] = float(num(next(line for line in blink if "E_LEAP," in line), "RadiusMax"))
+    frost["blink"]["baseManaPct"] = int(num(next(line for line in blink if "Powers: []Power{" in line), "CostPct"))
+    barrier = rows[13033]
+    frost["barrier"] = {key: int(num(barrier[0], field)) for key, field in
+                         (("durationMs", "DurationMs"), ("gcdMs", "GCDMs"), ("cooldownMs", "CategoryCooldownMs"))}
+    frost["barrier"]["mana"] = int(num(next(line for line in barrier if "Powers: []Power{" in line), "Cost"))
+    frost["barrier"]["damageMultiplier"] = 1.0
+    for source, effect in ((barrier, 1365009), (rows[1326891], 1365007)):
+        value = int(num(next(line for line in source if f"ID: {effect}," in line), "BasePoints"))
+        frost["barrier"]["damageMultiplier"] *= 1 + value/100
+    frost["directVariance"] = {spell: float(num(next(line for line in rows[spell] if "E_SCHOOL_DAMAGE," in line), "Variance"))
+                               for spell in (10181, 10161, 1240047)}
+    evocation = rows[12051]
+    frost["evocation"] = {key: int(num(evocation[0], field)) for key, field in
+                           (("durationMs", "DurationMs"), ("gcdMs", "GCDMs"), ("cooldownMs", "CooldownMs"))}
+    frost["evocation"]["intervalMs"] = int(num(next(line for line in evocation if "A_PERIODIC_DUMMY," in line), "PeriodMs"))
+    frost["evocation"]["multiplier"] = 1 + int(num(next(line for line in evocation if "A_MOD_POWER_REGEN_PERCENT," in line), "BasePoints")) / 100
+    frost["manaGems"] = []
+    frost["clearcasting"] = {"durationMs": int(num(rows[12536][0], "DurationMs")),
+                             "icdMs": int(num(rows[11213][0], "ICDMs"))}
+    for item, spell in ((8008, 10058), (8007, 10057), (5513, 10052), (5514, 5405)):
+        energize = next(line for line in rows[spell] if "E_ENERGIZE," in line)
+        base = int(num(energize, "BasePoints"))
+        spread = base*float(num(energize, "Variance"))/2
+        frost["manaGems"].append({"item": item, "min": round(base-spread), "max": round(base+spread)})
     lance = rows[1240047]
     frost["iceLance"] = {"speed": int(num(lance[0], "Speed")),
                         "frozenMultiplier": 1 + float(num(next(line for line in lance if "ID: 1238152," in line), "BasePoints")) / 100}

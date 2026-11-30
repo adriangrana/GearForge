@@ -46,6 +46,7 @@ local function validate(p)
         end
         for index=1,count do assert(p.incomingRage[index],"sparse incoming rage timeline") end
     end
+    if p.distanceYards~=nil then number(p.distanceYards,0,1000,"initial distance") end
     for _,a in ipairs(p.actions) do
         assert(type(a.id)=="string" and a.id~="" and not ids[a.id],"invalid or duplicate action id")
         ids[a.id]=a
@@ -153,6 +154,7 @@ local function validate(p)
             assert(type(proc)=="table" and (proc.trigger=="hit" or proc.trigger=="crit"),"unsupported proc trigger")
             number(proc.chance,0,1,"proc probability")
             number(proc.icdMs,0,600000,"proc cooldown",true)
+            assert(proc.group==nil or (type(proc.group)=="string" and proc.group~=""),"invalid proc cooldown group")
         end
         if a.aura then
             assert(type(a.aura.id)=="string" and a.aura.id~="","invalid aura id")
@@ -161,6 +163,13 @@ local function validate(p)
             number(a.aura.durationMs,1,600000,"aura duration",true)
             number(a.aura.maxStacks,1,100,"aura max stacks",true)
             number(a.aura.stacks,1,a.aura.maxStacks,"aura stacks",true)
+            if a.aura.damageMultiplier then
+                assert(not a.aura.target and type(a.aura.damageMultiplier)=="table","invalid aura damage multiplier")
+                for spellId,multiplier in pairs(a.aura.damageMultiplier) do
+                    number(spellId,1,1e9,"aura damage spell",true)
+                    number(multiplier,0,10,"aura damage multiplier")
+                end
+            end
             if a.aura.power then
                 number(a.aura.power.damage,0,1e9,"aura spell damage")
                 number(a.aura.power.healing,0,1e9,"aura healing power")
@@ -173,7 +182,8 @@ local function validate(p)
             end
         end
         if a.kind=="utility" then
-            assert(a.min==0 and a.max==0 and not a.periodic and not a.channel and not a.proc and not a.procs,"utility cannot deal damage or trigger damage procs")
+            assert(a.min==0 and a.max==0 and not a.periodic and (not a.channel or a.channel.manaRegenPerSecond)
+                and not a.proc and not a.procs,"utility cannot deal damage or trigger damage procs")
         end
         assert(a.costTiming==nil or a.costTiming=="start" or a.costTiming=="completion","invalid cost timing")
         assert(a.cooldownTiming==nil or a.cooldownTiming=="start" or a.cooldownTiming=="completion","invalid cooldown timing")
@@ -200,6 +210,11 @@ local function validate(p)
             number(channel.hit,0,1,"channel hit")
             number(channel.crit,0,1,"channel crit")
             number(channel.critMultiplier,1,10,"channel crit multiplier")
+            if channel.manaRegenPerSecond~=nil then
+                assert(a.kind=="utility" and p.resources.mana and p.resources.mana.model=="mana_five_second",
+                    "mana channel requires mana regeneration pool")
+                number(channel.manaRegenPerSecond,0,1e6,"channel mana regeneration")
+            end
         end
         local tick=a.periodic or a.channel
         if tick and tick.spellPowerCoefficient~=nil then
@@ -226,7 +241,8 @@ local function validate(p)
                 and not action.periodic and not action.resetsSwing and not action.combo
                 and not action.refundOnMiss and not action.meleeWhite and not action.meleeSpecial
                 and at+action.castMs<=0,"unsupported prepull action")
-            assert(action.kind=="utility" or (action.kind=="damage" and at+action.castMs+(action.travelMs or 0)>=0),
+            assert(action.kind=="utility" or (action.kind=="damage" and (action.projectileYardsPerSecond
+                or at+action.castMs+(action.travelMs or 0)>=0)),
                 "prepull damage cannot land before combat")
             for index=1,action.procs and #action.procs or (action.proc and 1 or 0) do
                 local proc=action.procs and action.procs[index] or action.proc
@@ -249,8 +265,44 @@ local function validate(p)
             number(modifier.powerCoefficientPerStack,0,100,"target stack coefficient")
             number(modifier.multiplierPerStack,0,10,"target stack multiplier")
         end
-        if action.travelMs~=nil then
-            number(action.travelMs,0,600000,"projectile travel time",true)
+        if action.directVariance then number(action.directVariance,0,1,"direct damage variance") end
+        if action.pierceShare then
+            assert(action.kind=="damage" and action.schoolMask==16,"unsupported piercing outcome")
+            number(action.pierceShare,.01,.1,"piercing share")
+        end
+        if action.manaRestore then
+            local gain=action.manaRestore
+            assert(p.resources.mana and action.kind=="utility" and action.castMs==0 and not action.channel
+                and action.oneUse==true and type(gain)=="table","invalid one-use mana restoration")
+            number(gain.min,0,1e6,"minimum mana restore",true)
+            number(gain.max,gain.min,1e6,"maximum mana restore",true)
+        end
+        if action.freeManaAura then
+            local found
+            for _,source in ipairs(p.actions) do
+                if source.aura and not source.aura.target and source.aura.id==action.freeManaAura then found=true end
+            end
+            assert(found and action.kind=="damage" and action.costs.mana and action.costs.mana>0,"invalid clearcast binding")
+        end
+        if action.requiresUsed then
+            local previous=ids[action.requiresUsed]
+            assert(previous and previous~=action and previous.oneUse==true and action.oneUse==true,"invalid action prerequisite")
+        end
+        if action.maxRangeYards~=nil then
+            assert(p.distanceYards~=nil,"range requires position")
+            number(action.maxRangeYards,0,1000,"maximum range")
+        end
+        if action.movement~=nil then
+            assert(p.distanceYards~=nil and action.kind=="utility" and not action.triggeredOnly
+                and action.castMs==0 and type(action.movement)=="table","invalid movement action")
+            number(action.movement.leapYards,0,1000,"leap distance")
+            number(action.movement.durationMs,1,600000,"movement time",true)
+        end
+        if action.travelMs~=nil or action.projectileYardsPerSecond~=nil then
+            if action.projectileYardsPerSecond~=nil then
+                assert(p.distanceYards~=nil and action.travelMs==nil,"dynamic travel requires position and speed only")
+                number(action.projectileYardsPerSecond,2,10000,"projectile speed")
+            else number(action.travelMs,0,600000,"projectile travel time",true) end
             assert(action.kind=="damage" and not action.meleeWhite and not action.meleeSpecial and not action.channel
                 and not action.periodic and not action.combo and not action.aura and not action.refundOnMiss,
                 "projectile requires a direct spell without application effects")
@@ -360,8 +412,9 @@ local function iteration(p,random)
     local queue=ns.EventQueue.new(start)
     local now,gcd,eventCount=start,start,0
     local casting,decisionAt,decisionVersion=false,nil,0
-    local procReady,sharedReady,charges={},{},{}
-    local activeChannel
+    local procReady,sharedReady,charges,used={},{},{},{}
+    local activeChannel,movement
+    local distance=p.distanceYards
     local resourceModel=ns.ResourceModel.new(p.resources,start)
     local ready,resources,totals,actions,periodics={},resourceModel.values,{damage=0,heal=0},{},{}
     local spent,wasted=resourceModel.spent,resourceModel.wasted
@@ -375,6 +428,11 @@ local function iteration(p,random)
     local trial={status="pending"}
     local function advance(to)
         resourceModel:advance(to)
+        if movement then
+            local fraction=math.min(1,(to-movement.start)/(movement.finish-movement.start))
+            distance=movement.origin+(movement.destination-movement.origin)*fraction
+            if fraction==1 then movement=nil end
+        end
         now=to
     end
     local function enqueue(at,priority,kind,payload)
@@ -394,6 +452,11 @@ local function iteration(p,random)
     end
     local function earliest(action)
         local at=math.max(now,ready[action.id] or now,action.gcdMs>0 and gcd or now)
+        if (action.oneUse and used[action.id]) or (action.requiresUsed and not used[action.requiresUsed]) then return math.huge end
+        if movement then
+            at=math.max(at,movement.finish)
+            if action.maxRangeYards and movement.destination>action.maxRangeYards then return math.huge end
+        elseif action.maxRangeYards and distance>action.maxRangeYards then return math.huge end
         if action.combo and action.combo.spend and resources.combo<1 then return math.huge end
         local charge=charges[action.id]
         if charge and charge.count==0 then at=math.max(at,charge.nextAt) end
@@ -402,8 +465,11 @@ local function iteration(p,random)
             if not aura or aura.expires<=now or aura.stacks<action.consumeAura.stacks then return math.huge end
         end
         if action.sharedCooldown then at=math.max(at,sharedReady[action.sharedCooldown.id] or now) end
+        local free=action.freeManaAura and auras[action.freeManaAura]
         for key,cost in pairs(action.costs) do
-            at=math.max(at,resourceModel:availableAt(key,cost))
+            if key~="mana" or not free or free.expires<=at+(action.costTiming=="completion" and action.castMs or 0) then
+                at=math.max(at,resourceModel:availableAt(key,cost))
+            end
         end
         return at
     end
@@ -429,7 +495,9 @@ local function iteration(p,random)
     end
     local function pay(action)
         for key,cost in pairs(action.costs) do
-            resourceModel:spend(key,cost,action.channel and now+action.channel.intervalMs*action.channel.ticks)
+            local free=key=="mana" and action.freeManaAura and auras[action.freeManaAura]
+            if free and free.expires>now then removeAuraStacks(action.freeManaAura,1)
+            else resourceModel:spend(key,cost,action.channel and now+action.channel.intervalMs*action.channel.ticks) end
         end
     end
     local function powerBonus(action,effect,coefficient)
@@ -471,9 +539,10 @@ local function iteration(p,random)
             local aura=proc.requiresSelfAura and auras[proc.requiresSelfAura]
             if (proc.phase or "impact")==phase and (proc.trigger=="hit" or critical)
                 and (not proc.requiresSelfAura or (aura and aura.expires>now))
-                and now>=(ready and ready[index] or 0) and random()<proc.chance then
+                and now>=((proc.group and procReady[proc.group]) or (not proc.group and ready and ready[index]) or 0)
+                and random()<proc.chance then
                 if not ready then ready={};procReady[action.id]=ready end
-                ready[index]=now+proc.icdMs
+                if proc.group then procReady[proc.group]=now+proc.icdMs else ready[index]=now+proc.icdMs end
                 local candidate=actionById[proc.action]
                 if candidate.enabled~=false then enqueue(now,2,"completion",{action=candidate,triggered=true}) end
             end
@@ -516,6 +585,19 @@ local function iteration(p,random)
             trackAuraStacks(modifier.id,stacks,0)
             auras[modifier.id]=nil
         end
+        for _,aura in pairs(auras) do
+            if aura.damageMultiplier and aura.expires>now then
+                amount=amount*(aura.damageMultiplier[action.spellId] or 1)
+            end
+        end
+        if not isTick and action.directVariance and action.directVariance>0 then
+            amount=amount*(1+(random()-.5)*action.directVariance)
+        end
+        if not isTick and action.pierceShare then
+            local roll=random()
+            if roll<2.5*action.pierceShare then amount=amount*1.2
+            elseif roll<7.5*action.pierceShare then amount=amount*1.1 end
+        end
         local critical
         if white then
             local weapon=effect.weapon
@@ -539,13 +621,17 @@ local function iteration(p,random)
             if critical then row.resolvedCrits=row.resolvedCrits+1 end
             triggerProc(action,critical,"castResult")
         end
-        if not isTick and (action.travelMs or 0)>0 then
-            enqueue(now+action.travelMs,2,"impact",{action=action,amount=amount,critical=critical})
+        local travel=action.projectileYardsPerSecond and math.floor(distance*1000/action.projectileYardsPerSecond)
+            or action.travelMs or 0
+        assert(now>=0 or now+travel>=0,"prepull damage cannot land before combat")
+        if not isTick and travel>0 then
+            enqueue(now+travel,2,"impact",{action=action,amount=amount,critical=critical})
         else deal(action,amount,critical,effect.weapon) end
         return true
     end
     local function startCast(choice,entry)
         casting=true
+        used[choice.id]=true
         consumeAura(choice,"start")
         if choice.costTiming~="completion" then pay(choice) end
         local charge=charges[choice.id]
@@ -598,6 +684,11 @@ local function iteration(p,random)
             if not event.payload.triggered then casting=action.channel~=nil end
             if action.costTiming=="completion" then pay(action) end
             local landed=resolve(action,action,false)
+            if landed and action.movement then
+                local move=action.movement
+                movement={origin=distance,destination=math.abs(distance-move.leapYards),start=now,finish=now+move.durationMs}
+                enqueue(movement.finish,1,"movement_end")
+            end
             if landed and action.resetCooldowns then
                 for _,id in ipairs(action.resetCooldowns) do ready[id]=now end
             end
@@ -619,13 +710,17 @@ local function iteration(p,random)
                 local previous=auras[effect.id]
                 local aura={stacks=math.min(effect.maxStacks,(previous and previous.stacks or 0)+effect.stacks),
                     startedAt=previous and previous.expires>now and previous.startedAt or now,
-                    expires=now+effect.durationMs,power=effect.power}
+                    expires=now+effect.durationMs,power=effect.power,damageMultiplier=effect.damageMultiplier}
                 trackAuraStacks(effect.id,previous and previous.stacks or 0,aura.stacks)
                 auras[effect.id]=aura
                 enqueue(aura.expires,3,"expire",{id=effect.id,aura=aura})
             end
             for key,gain in pairs(action.gains) do
                 resourceModel:gain(key,gain)
+            end
+            if action.manaRestore then
+                local gain=action.manaRestore
+                resourceModel:gain("mana",gain.min+random()*(gain.max-gain.min))
             end
             if landed and action.periodic then
                 local instance={expires=now+action.periodic.intervalMs*action.periodic.ticks}
@@ -634,6 +729,7 @@ local function iteration(p,random)
                     effect=samplePower(action,action.periodic)})
             end
             if action.channel then
+                if action.channel.manaRegenPerSecond then resourceModel:beginManaChannel(action.channel.manaRegenPerSecond) end
                 activeChannel={action=action,entry=event.payload.entry}
                 enqueue(now+action.channel.intervalMs,3,"channel_tick",{action=action,index=1,
                     effect=samplePower(action,action.channel),channel=activeChannel})
@@ -641,6 +737,8 @@ local function iteration(p,random)
             end
             if queued and earliest(queued)<=now and now+queued.castMs<=p.durationMs then startCast(queued,queuedEntry)
             else decide(now) end
+        elseif event.kind=="movement_end" then
+            decide(now)
         elseif event.kind=="impact" then
             deal(action,event.payload.amount,event.payload.critical)
             decide(now)

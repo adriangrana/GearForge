@@ -14,6 +14,18 @@ local function profile(a)
  return {source="synthetic",durationMs=10000,resources={},actions={a}}
 end
 local a=action("test")
+local missile=action("missile")
+missile.castMs=0;missile.maxRangeYards=10;missile.projectileYardsPerSecond=20
+local blink={id="blink",kind="utility",castMs=0,gcdMs=0,cooldownMs=15000,min=0,max=0,
+        hit=1,crit=0,critMultiplier=1,costs={},gains={},movement={leapYards=20,durationMs=500}}
+local approach=profile(missile)
+approach.distanceYards=28;approach.durationMs=400
+assert(K.simulate(approach,1).dps==0)
+approach.actions[2]=blink;approach.prepull={{action="blink",atMs=-500}}
+local approached=K.simulate(approach,1)
+assert(approached.dps==250 and approached.actions.missile.casts==1)
+approach.durationMs=399
+assert(K.simulate(approach,1).dps==0)
 local p=profile(a)
 local r=K.simulate(p,12345)
 assert(r.dps==50 and r.actions.test.casts==5)

@@ -48,6 +48,54 @@ def execute(engine, request, iterations):
             [target["auras"] for target in result["encounterMetrics"]["targets"]]}
 
 
+def native_runner(rotation):
+    from lupa.lua51 import LuaRuntime
+
+    runtime = LuaRuntime()
+    namespace = runtime.table()
+    load = runtime.eval('function(path, ns) assert(loadfile(path))("GearForge", ns) end')
+    for module in ("SpellMechanicData", "BuffModel", "EquipmentModel", "MagicOutcome", "EventQueue",
+                   "ResourceModel", "APL", "TalentData", "TalentResolver", "TalentEffects", "CombatKernel",
+                   "DirectSpellData", "SpellModel", "FrostReference"):
+        load((ROOT / "addon" / "GearForge" / f"{module}.lua").as_posix(), namespace)
+    policy = runtime.table_from(rotation, recursive=True)
+    run = runtime.eval('''function(ns, capture, rotation, duration, bag, slot, iterations, seed)
+        local pair,reason,coverage=ns.FrostReference.buildCapturePair(capture,bag,slot,{durationMs=duration*1000,
+            targetLevel=63,distanceYards=28,reactionMs=100,buffPolicy="self",frostPolicy="frost_movement_reference",
+            oracleRotation=rotation})
+        if not pair and coverage then
+            for _,missing in ipairs(coverage.unresolved) do reason=reason.." "..missing.definitionId end
+        end
+        assert(pair,reason)
+        local function simulate(profile)
+            local job=ns.CombatKernel.newJob(profile,iterations,seed)
+            while not job:step(10) do end
+            local result=job:result()
+            local actions={}
+            for _,action in ipairs(profile.actions) do
+                local key=action.spellId or action.itemId
+                local row=result.actions[action.id]
+                if key and row then actions[key]=row end
+            end
+            return {dps=result.metrics.dps,actions=actions}
+        end
+        return simulate(pair.baseline),simulate(pair.alternative)
+    end''')
+
+    def compare(capture, bag_slot, duration, iterations, upstream):
+        capture = {**capture, "spellbook": {"status": "captured", "entries": [
+            {"id": spell, "passive": False} for spell in (10157, 10181, 10161, 1240047, 12472, 1953, 13033, 12051)]}}
+        values = run(namespace, runtime.table_from(capture, recursive=True), policy, duration, *bag_slot, iterations, SEED)
+        output = []
+        for value, reference in zip(values, upstream):
+            actions = {key: dict(row.items()) for key, row in value["actions"].items()}
+            output.append({"dps": dict(value["dps"].items()), "actions": actions,
+                           "minusWoWSims": value["dps"]["mean"] - reference["metrics"]["dps"]["mean"]})
+        return output
+
+    return compare
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", required=True, type=Path)
@@ -58,9 +106,13 @@ def main():
     parser.add_argument("--bag-slot", type=int, nargs=2, default=(0, 1), metavar=("BAG", "SLOT"))
     parser.add_argument("--iterations", type=int, default=100)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--compare-native", action="store_true", help="compare the public single-target controls in Lua")
     args = parser.parse_args()
+    if args.compare_native and args.capture:
+        parser.error("--compare-native only supports the public reference captures")
     version = check_version(args.engine)
     catalog, rotation = Catalog.load(args.catalog), load_rotation(args.apl)
+    compare_native = native_runner(rotation) if args.compare_native else None
     if args.capture:
         captures = {"export": json.loads(args.capture.read_text(encoding="utf-8-sig"))}
     else:
@@ -78,7 +130,10 @@ def main():
             before, after = (execute(args.engine, request, args.iterations) for request in (baseline, alternative))
             rows.append({"scenario": scenario, "durationSeconds": duration, "baseline": before,
                          "alternative": after, "deltaDps": after["metrics"]["dps"]["mean"] - before["metrics"]["dps"]["mean"]})
-    result = {"scope": "external_frost_reference_only", "version": version, "level": 60, "targetLevel": 63,
+            if compare_native:
+                rows[-1]["native"] = compare_native(capture, args.bag_slot, duration, args.iterations, (before, after))
+    scope = "single_target_frost_oracle_diagnostic" if compare_native else "external_frost_reference_only"
+    result = {"scope": scope, "version": version, "level": 60, "targetLevel": 63,
               "iterations": args.iterations, "seed": SEED, "rows": rows}
     if args.output:
         args.output.write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")

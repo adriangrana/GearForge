@@ -33,7 +33,7 @@ end
 function M.apply(profile,snapshot)
     local mapping=ns.TalentResolver.inspect(snapshot)
     assert(mapping.mappingComplete,"cannot apply incomplete talent capture")
-    local coverage={revision=ns.SpellMechanicData.revision,applied={},unresolved={},combatComplete=false,
+    local coverage={revision=ns.SpellMechanicData.revision,applied={},unresolved={},excluded={},combatComplete=false,
         specialization=mapping.specialization}
     local classHandlers=handlers[snapshot.character.class] or {}
     for _,action in ipairs(profile.actions) do
@@ -61,7 +61,7 @@ function M.apply(profile,snapshot)
             and profile.context.scope=="frostbolt_cone_fingers_reference" then
             local bolt,cone,fingers=profile.actions[1],profile.actions[2],profile.actions[4]
             assert(bolt.procs and bolt.procs[2] and bolt.procs[2].action=="fingersOfFrost"
-                and cone.proc and cone.proc.action=="fingersOfFrost" and fingers.aura.spellId==400669
+                and (cone.proc or (cone.procs and cone.procs[1])).action=="fingersOfFrost" and fingers.aura.spellId==400669
                 and bolt.spendAuraAfterCast.id==fingers.aura.id and cone.spendAuraAfterCast.id==fingers.aura.id,
                 "incomplete Fingers of Frost reference binding")
             coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="fingersReference"}
@@ -83,6 +83,35 @@ function M.apply(profile,snapshot)
             and profile.context.scope=="frostbolt_cone_fingers_reference" and profile.actions[6]
             and profile.actions[6].spellId==12472 and profile.actions[6].resetCooldowns then
             coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="coldSnapReference"}
+        elseif talent.field=="iceBarrier" and profile.context and profile.context.scope=="frostbolt_cone_fingers_reference" then
+            local bound
+            for _,action in ipairs(profile.actions) do
+                if action.id=="iceBarrier" and action.spellId==13033 and action.aura and action.aura.spellId==1326891 then bound=true end
+            end
+            local destination=bound and coverage.applied or coverage.unresolved
+            destination[#destination+1]={definitionId=talent.definitionId,rank=talent.rank,
+                operation=bound and "iceBarrierReference" or nil,reason=not bound and "handler_missing" or nil}
+        elseif talent.field=="arcaneMeditation" and profile.context and profile.context.noIncomingDamage then
+            local effect=ns.SpellMechanicData.talents[talent.spellId][1]
+            assert(effect.aura=="A_MOD_MANA_REGEN_INTERRUPT","unexpected Meditation effect")
+            profile.resources.mana.castingPerSecond=profile.resources.mana.idlePerSecond*effect.values[talent.rank]/100
+            coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="spiritRegenWhileCasting"}
+        elseif talent.field=="arcaneConcentration" and profile.context and profile.context.noIncomingDamage
+            and profile.actions[1].freeManaAura=="clearcasting" then
+            coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="clearcastingReference"}
+        elseif talent.field=="arcaneSubtlety" and profile.context and profile.context.noIncomingDamage then
+            local effect=ns.SpellMechanicData.talents[talent.spellId][2]
+            assert(effect.aura=="A_MOD_TARGET_RESISTANCE" and effect.misc==126,"unexpected Arcane Subtlety effect")
+            local piercing=-effect.values[talent.rank]
+            local share=piercing/(piercing+8*snapshot.character.level+19)
+            for _,action in ipairs(profile.actions) do
+                if action.schoolMask==16 and action.kind=="damage" and share>=.01 then action.pierceShare=share end
+            end
+            coverage.applied[#coverage.applied+1]={definitionId=talent.definitionId,rank=talent.rank,operation="zeroResistSpellPiercing"}
+        elseif profile.context and profile.context.noIncomingDamage and ({wandSpecialization=true,arcaneResilience=true,
+            magicAbsorption=true,arcaneGeometry=true,iceBlock=true,improvedBlizzard=true,
+            arcticReach=true})[talent.field] then
+            coverage.excluded[#coverage.excluded+1]={definitionId=talent.definitionId,rank=talent.rank,reason="outside_fixed_frost_encounter"}
         elseif not effects then coverage.unresolved[#coverage.unresolved+1]={definitionId=talent.definitionId,reason="handler_missing"}
         else
             for _,effect in ipairs(effects) do
