@@ -184,7 +184,7 @@ frame:SetScript("OnEvent",function(_,event)
     else schedule() end
 end)
 SLASH_GEARFORGE1 = "/gearforge"
-SLASH_GEARFORGE2 = "/gf"
+SLASH_GEARFORGE2 = "/gearforgesim"
 SlashCmdList.GEARFORGE = function(msg)
     if InCombatLockdown() then print("GearForge: available out of combat."); return end
     if msg == "status" then
