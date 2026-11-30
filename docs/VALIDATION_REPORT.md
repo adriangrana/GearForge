@@ -53,6 +53,35 @@ New optional-diagnostic tests cover fresh settings default off and preservation 
 
 Sources at 933a712647a31ac12184a430ad664a904ec385f6: `sim/core/mana.go`; `sim/core/spell.go`; `sim/core/spelldata/ladder.go`, `parse_effects_table.go`, `spells_auto_gen.go`; mage `talents_frost.go`, `talents_fire.go`, `talents_arcane.go`; `sim/common/shared/shared_utils.go` and the generated item on-use registration. Reading source and reproducing data are not executed Go parity.
 
+### Tick, Talent and Physical Components
+
+- `python -B -m unittest discover -s tests -q`: 42 passed. `python scripts/test_lua.py`: 20 passed on Lua 5.1 after each of the tick/channel, Warlock and physical increments.
+- Fixtures distinguish dynamic temporary power from application snapshots, verify sequential charges and aura consumption, and exercise interrupt/recast, stale ticks and mana suppression. Energy tests distinguish availability at 199 ms and the credit at 200 ms.
+- Warlock tests combine the two pinned periodic multipliers on both base damage and the power coefficient. The spell mechanic generator `--check` passed against the pinned spell blob after adding Corruption rank metadata.
+- Physical fixtures verify single-roll priority, rear position rules and paired comparison identity. Source contracts: `sim/core/energy.go`, `sim/core/spell_outcome.go`, `sim/core/spell_mod.go` and `sim/warlock/talents_affliction.go` at the pinned revision. These checks are component tests, not executable upstream or live-client parity.
+- Fixed swing tests cover overlap with casts, the encounter boundary and disabled swings. Weapon fixtures separate base speed from effective interval and check both hands. Outgoing rage fixtures cover off-hand, critical, missed and two-handed swings; source contracts are `sim/core/attack.go`, `sim/core/constants.go` and `sim/core/rage.go` at the same revision.
+
+### Physical and Rank Continuation
+
+- `python scripts/test_lua.py tests/test_combat_kernel.lua tests/test_resource_model.lua tests/test_performance_compare.lua` exercises hardcast resets at the old swing boundary, resolved incoming rage at an interpolated attacker level, separate critical and avoidance rolls, one-target combo spend on landing and miss refunds.
+- `python scripts/test_lua.py tests/test_talent_effects.lua tests/test_talent_resolver.lua` checks Shadow Focus against both a matching and a nonmatching spell. `python scripts/test_lua.py tests/test_spell_model.lua tests/test_apl.lua` checks learned rank selection and rejects incomplete or ambiguous books.
+- References at the pinned revision: `sim/core/{attack,cast,rage,energy,spell_outcome,apl_helpers}.go`, `sim/rogue/eviscerate.go`, `sim/priest/talents_shadow.go` and `proto/apl.proto`. These are source-informed component tests, not measured parity.
+- `python scripts/test_lua.py tests/test_apl.lua tests/test_combat_kernel.lua` verifies periodic renewal at a remaining-time threshold, the last tick on expiry, and refusal of multi-target periodic queries.
+
+### Frostbolt Reference
+
+- `python -B -m scripts.check_frost_reference --engine .gearforge/wowsim-cli/wowsimcli.exe` passed with the checksum-verified Windows release v1.0.19 at the pinned revision. Level 60 versus level 60, 12 s, 28 yards, Improved Frostbolt rank 5, four completed casts and four hits per trial, no crits, 1,040 mana spent. WoWSims used 100 trials with seed 12345; Lua used mean damage. The gate compares action damage within three standard errors of the upstream mean, and requires exact counts and mana.
+
+| Frostbolt scenario | WoWSims action DPS | Lua action DPS |
+| --- | ---: | ---: |
+| No gear, no added power | 132.538156 | 132.533333 |
+| No gear, 40 added power | 143.391884 | 143.386667 |
+| Neck item 18814 vs. its explicit 34 power in Lua | 141.763825 | 141.758667 |
+
+- The WoWSims player aggregate also includes Undead Touch of the Grave (1260198; 5.018750 DPS without the neck). It is not compared as Frostbolt damage. WoWSims equips the pinned item; Lua does not yet resolve the item or derive base stats from gear. No gear legality claim follows from this control.
+- `python -B -m simulator.engine --engine .gearforge/wowsim-cli/wowsimcli.exe --level 60 --iterations 1000 tests/fixtures/engine/frost-baseline.json tests/fixtures/engine/frost-no-head.json` returned an external-only comparison at seed 12345: 619.701538 baseline DPS, 577.099888 without the head slot, delta -42.601650. Neither result certifies native DPS.
+- `python -B scripts/test_lua.py` passed 21 scripts, including missile boundary handling at 2,499 vs. 2,500 ms and the level-4 Frostbolt rank 1 contract (1,500 ms and 25 mana). `python -B -m unittest discover -s tests -q` passed 42 tests. The pinned spell mechanics generator `--check` and `python -B scripts/package.py` also passed. No live leveling, frame-time or tooltip verification was performed.
+
 ### Unverified Acceptance
 
 No full game profile has P/C/V certification. No generated number from the synthetic engine has been presented as a character result. Completing talent/proc/item effects, legal Top Gear, real class rotations, weapon/pet combat, full healing/mitigation and encounter mechanics remains implementation work, not merely missing tests. Live API/visual validation and lower-level observations require running Forever with appropriate characters. No private SavedVariables were accessed; no game files, remote branches or published packages were changed.

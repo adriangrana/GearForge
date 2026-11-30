@@ -17,6 +17,7 @@ function M.newJob(baseline,alternative,iterations,seed)
     assert((baseline.targetCount or 1)==(alternative.targetCount or 1),"target count differs")
     assert(equal(baseline.apl,alternative.apl),"APL policy differs")
     assert(equal(baseline.context,alternative.context),"character or encounter context differs")
+    assert(equal(baseline.incomingRage,alternative.incomingRage),"incoming rage timelines differ")
     assert(equal(baseline.talentContext,alternative.talentContext),"talent configuration differs")
     assert(type(iterations)=="number" and iterations>=1 and iterations<=10000 and iterations==math.floor(iterations),"invalid iterations")
     assert(type(seed)=="number" and seed>=1 and seed<=2147483646 and seed==math.floor(seed),"invalid seed")
@@ -24,6 +25,16 @@ function M.newJob(baseline,alternative,iterations,seed)
     for i,a in ipairs(baseline.actions) do
         assert(a.id==alternative.actions[i].id and a.kind==alternative.actions[i].kind,"action priorities differ")
         assert(a.spellId==alternative.actions[i].spellId,"spell ranks differ")
+        local white,otherWhite=a.meleeWhite,alternative.actions[i].meleeWhite
+        assert((white==nil)==(otherWhite==nil) and (not white or white.front==otherWhite.front),"attack outcome contexts differ")
+        local special,otherSpecial=a.meleeSpecial,alternative.actions[i].meleeSpecial
+        assert((special==nil)==(otherSpecial==nil) and (not special or special.front==otherSpecial.front),"special outcome contexts differ")
+        assert((a.autoSwing==nil)==(alternative.actions[i].autoSwing==nil),"auto attack contexts differ")
+        assert((a.resetsSwing==true)==(alternative.actions[i].resetsSwing==true),"swing reset rules differ")
+        assert(equal(a.combo,alternative.actions[i].combo),"combo rules differ")
+        assert(equal(a.refundOnMiss,alternative.actions[i].refundOnMiss),"refund rules differ")
+        local weapon,otherWeapon=a.weapon,alternative.actions[i].weapon
+        assert((weapon==nil)==(otherWeapon==nil) and (not weapon or weapon.hand==otherWeapon.hand),"weapon hands differ")
         assert(a.enabled==alternative.actions[i].enabled and a.triggeredOnly==alternative.actions[i].triggeredOnly,
             "action availability differs")
     end

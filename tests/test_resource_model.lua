@@ -41,4 +41,10 @@ profile.resources.mana.initial=0
 action.costs.mana=1;action.channel=nil;action.cooldownMs=0;action.gcdMs=1000
 local rounded=ns.CombatKernel.simulate(profile,1)
 assert(rounded.actions.spell.casts==1 and math.abs(rounded.resources.mana-.2)<1e-7,"mana is credited on ticks, not fractional encounter endpoints")
+profile.resources={energy={model="energy_ticks",max=100,initial=0}}
+action.costs={energy=2}
+local energy=ns.CombatKernel.simulate(profile,1)
+assert(energy.actions.spell.casts==1 and energy.resources.energy==0 and energy.generated.energy==2)
+profile.durationMs=199
+assert(not ns.CombatKernel.simulate(profile,1).actions.spell,"energy cannot be spent before its credit tick")
 print("resource timing and mana suppression tests passed")

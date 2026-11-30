@@ -24,8 +24,12 @@ function M.compile(profile)
         assert(type(node)=="table","invalid APL value")
         if node.kind=="resource" or node.kind=="resourcePct" then
             assert(profile.resources[node.id],"unknown APL resource")
-        elseif node.kind=="cooldownMs" then assert(actions[node.id],"unknown APL action")
+        elseif node.kind=="cooldownMs" or node.kind=="charges" or node.kind=="chargeMs" then
+            assert(actions[node.id],"unknown APL action")
+            if node.kind~="cooldownMs" then assert(actions[node.id].charges,"action has no charges") end
         elseif node.kind=="auraMs" or node.kind=="auraStacks" then assert(auras[node.id],"unknown APL aura")
+        elseif node.kind=="dotMs" then
+            assert((profile.targetCount or 1)==1 and actions[node.id] and actions[node.id].periodic,"APL requires a single-target periodic action")
         else assert(node.kind=="timeMs" or node.kind=="remainingMs" or node.kind=="targetCount","unknown APL value") end
     end
     local function condition(node,depth)
@@ -50,7 +54,13 @@ function M.compile(profile)
             assert(type(entry)=="table" and actions[entry.action],"unknown APL action")
             assert(not actions[entry.action].triggeredOnly,"triggered action cannot enter APL")
             condition(entry.condition,1)
-            policy[#policy+1]={action=actions[entry.action],condition=entry.condition}
+            if entry.interruptIf then
+                assert(actions[entry.action].channel,"interrupt condition requires channel")
+                condition(entry.interruptIf,1)
+            end
+            assert(entry.allowRecast==nil or type(entry.allowRecast)=="boolean","invalid channel recast")
+            policy[#policy+1]={action=actions[entry.action],condition=entry.condition,
+                interruptIf=entry.interruptIf,allowRecast=entry.allowRecast}
         end
     else
         for _,action in ipairs(profile.actions) do
@@ -75,10 +85,18 @@ local function value(node,state)
     if kind=="cooldownMs" then
         local shared=state.actions[node.id].sharedCooldown
         local ready=math.max(state.ready[node.id] or 0,shared and state.sharedReady[shared.id] or 0)
+        local charges=state.charges and state.charges[node.id]
+        if charges and charges.count==0 then ready=math.max(ready,charges.nextAt) end
         local remaining=math.max(0,ready-state.now)
         return remaining,remaining>0 and -1 or 0,remaining>0 and state.now+remaining or math.huge
     end
-    local aura=state.auras[node.id]
+    if kind=="charges" or kind=="chargeMs" then
+        local charges=state.charges[node.id]
+        local nextAt=charges.nextAt or math.huge
+        if kind=="charges" then return charges.count,0,nextAt end
+        return charges.nextAt and math.max(0,nextAt-state.now) or 0,charges.nextAt and -1 or 0,nextAt
+    end
+    local aura=kind=="dotMs" and state.periodics[node.id] or (kind~="dotMs" and state.auras[node.id])
     if not aura or aura.expires<=state.now then return 0,0,math.huge end
     if kind=="auraStacks" then return aura.stacks,0,aura.expires end
     return aura.expires-state.now,-1,aura.expires
@@ -116,7 +134,7 @@ function M.choose(policy,state,earliest)
             wake=math.min(wake,conditionWake)
             if allowed then
                 local at=earliest(entry.action)
-                if at<=state.now then return entry.action,wake end
+                if at<=state.now then return entry.action,wake,entry end
                 wake=math.min(wake,at)
             end
         end
@@ -159,6 +177,12 @@ function M.fromUpstream(rotation,profile)
         assert(id,"unimplemented upstream aura")
         return id
     end
+    local function dot(node)
+        fields(node,{spellId=true})
+        local action=spells[identifier(node.spellId)]
+        assert((profile.targetCount or 1)==1 and action and action.periodic,"unimplemented upstream single-target periodic")
+        return {kind="dotMs",id=action.id}
+    end
     local function scalar(node,expectedUnit)
         local key=next(node)
         fields(node,{[key]=true})
@@ -177,6 +201,12 @@ function M.fromUpstream(rotation,profile)
             assert(profile.resources.mana,"upstream APL requires mana")
             return {kind=key=="currentMana" and "resource" or "resourcePct",id="mana"},key=="currentMana" and "number" or "percent"
         end
+        local resource=({currentEnergy="energy",currentRage="rage",currentComboPoints="combo"})[key]
+        if resource then
+            fields(value,{})
+            assert(profile.resources[resource],"upstream APL requires "..resource)
+            return {kind="resource",id=resource},"number"
+        end
         if key=="currentTime" or key=="remainingTime" or key=="numberTargets" then
             fields(value,{})
             return {kind=key=="currentTime" and "timeMs" or key=="remainingTime" and "remainingMs" or "targetCount"},
@@ -191,6 +221,7 @@ function M.fromUpstream(rotation,profile)
         if key=="auraNumStacks" or key=="auraRemainingTime" then
             return {kind=key=="auraNumStacks" and "auraStacks" or "auraMs",id=aura(value)},key=="auraNumStacks" and "number" or "ms"
         end
+        if key=="dotRemainingTime" then return dot(value),"ms" end
         error("unsupported upstream APL value: "..tostring(key))
     end
     local operators={OpEq="eq",OpNe="ne",OpLt="lt",OpLe="lte",OpGt="gt",OpGe="gte"}
@@ -219,6 +250,8 @@ function M.fromUpstream(rotation,profile)
             return {op=operators[value.op],left=left,right=right}
         elseif key=="auraIsActive" or key=="auraIsInactive" then
             return {op=key=="auraIsActive" and "gt" or "eq",left={kind="auraMs",id=aura(value)},right=0}
+        elseif key=="dotIsActive" then
+            return {op="gt",left=dot(value),right=0}
         end
         error("unsupported upstream APL condition: "..tostring(key))
     end
@@ -242,11 +275,11 @@ function M.fromUpstream(rotation,profile)
                     activeGroups[name]=true;append(groups[name],guard,depth+1);activeGroups[name]=nil
                 else
                     local cast=action.castSpell or action.channelSpell
-                    fields(cast,{spellId=true})
+                    fields(cast,action.channelSpell and {spellId=true,interruptIf=true,allowRecast=true} or {spellId=true})
                     local mapped=spells[identifier(cast.spellId)]
                     assert(mapped and mapped.enabled~=false,"upstream APL spell unavailable")
                     assert(not action.channelSpell or mapped.channel,"upstream channel has no implementation")
-                    policy[#policy+1]={action=mapped.id,condition=guard}
+                    policy[#policy+1]={action=mapped.id,condition=guard,interruptIf=condition(cast.interruptIf,1),allowRecast=cast.allowRecast}
                     assert(#policy<=100,"excessive upstream APL actions")
                 end
             end

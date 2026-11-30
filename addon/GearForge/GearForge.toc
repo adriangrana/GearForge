@@ -24,6 +24,7 @@ PerformanceCompare.lua
 SimulationRunner.lua
 DirectSpellData.lua
 SpellModel.lua
+FrostReference.lua
 DirectPreview.lua
 RatingModel.lua
 PreviewProfile.lua

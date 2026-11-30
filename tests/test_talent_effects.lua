@@ -2,10 +2,11 @@ local ns={}
 for _,file in ipairs({"TalentData","TalentResolver","SpellMechanicData","TalentEffects","ItemEffects","EventQueue","ResourceModel","APL","CombatKernel","PerformanceCompare"}) do
     assert(loadfile("addon/GearForge/"..file..".lua"))("GearForge",ns)
 end
-local function snapshot(selected)
+local function snapshot(selected,class)
+    class=class or "MAGE"
     local talents={}
     local found={}
-    for definitionId,definition in pairs(ns.TalentData.classes.MAGE.definitions) do
+    for definitionId,definition in pairs(ns.TalentData.classes[class].definitions) do
         if selected[definition.field] then
             talents[#talents+1]={definitionId=definitionId,rank=selected[definition.field]}
             found[definition.field]=true
@@ -13,7 +14,7 @@ local function snapshot(selected)
     end
     for field in pairs(selected) do assert(found[field],"test selected an unknown talent") end
     table.sort(talents,function(left,right) return left.definitionId<right.definitionId end)
-    return {character={class="MAGE",level=60},talentStatus="ok",talents=talents}
+    return {character={class=class,level=60},talentStatus="ok",talents=talents}
 end
 local function profile(selected,spellId)
     return {source="synthetic",durationMs=10000,resources={mana={max=10000,initial=10000,regenPerSecond=0}},
@@ -78,4 +79,23 @@ table.insert(equipped.actions,1,item)
 local withItem=ns.CombatKernel.simulate(equipped,1)
 assert(math.abs(withItem.actions.cast.total-3*(100+175*.5)*1.03*2)<1e-9,"item power must receive the same talent multiplier and critical bonus as base damage")
 assert(equipped.actions[2].spellPowerCoefficient==.5)
+local corruption=profile({},11672)
+corruption.talentSnapshot=snapshot({improvedCorruption=5,shadowMastery=5},"WARLOCK")
+corruption.actions[1].castMs=2000
+corruption.actions[1].min=0;corruption.actions[1].max=0
+corruption.actions[1].periodic={spellId=11672,refresh="replace",intervalMs=1000,ticks=3,min=100,max=100,hit=1,crit=0,
+    critMultiplier=1.5,spellPowerCoefficient=.5,schoolMask=32,powerTiming="dynamic"}
+local afflicted=ns.CombatKernel.prepare(corruption)
+assert(afflicted.actions[1].castMs==0)
+assert(math.abs(afflicted.actions[1].periodic.min-121)<1e-9)
+assert(math.abs(afflicted.actions[1].periodic.spellPowerCoefficient-.605)<1e-9)
+assert(afflicted.talentCoverage.effectsComplete and not afflicted.talentCoverage.combatComplete)
+local shadow=profile({},8092)
+shadow.talentSnapshot=snapshot({shadowFocus=5},"PRIEST")
+shadow.actions[1].hit=.8
+local smite=profile({},585).actions[1]
+smite.id="smite";smite.hit=.8;shadow.actions[2]=smite
+local focused=ns.CombatKernel.prepare(shadow)
+assert(focused.talentCoverage.effectsComplete and not focused.talentCoverage.combatComplete)
+assert(math.abs(focused.actions[1].hit-.85)<1e-9 and focused.actions[2].hit==.8,"masked hit must not affect Smite")
 print("pinned talent damage, crit, cast, cost and coverage tests passed")

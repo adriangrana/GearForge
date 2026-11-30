@@ -149,4 +149,140 @@ boosted.kind="heal"
 assert(K.simulate(boostedProfile,1).hps==143.75)
 boosted.kind="damage";boosted.schoolMask=1
 assert(K.simulate(boostedProfile,1).actions.boosted.total==400,"magical power does not buff physical schools")
+boosted.schoolMask=16;boosted.castMs=0;boosted.cooldownMs=20000;boosted.min=0;boosted.max=0
+boosted.spellPowerCoefficient=0
+boosted.periodic={intervalMs=1000,ticks=4,min=10,max=10,hit=1,crit=0,critMultiplier=2,
+        refresh="replace",powerTiming="dynamic",spellPowerCoefficient=.5,schoolMask=16}
+assert(K.simulate(boostedProfile,1).actions.boosted.total==215,"dynamic ticks must lose expired power")
+boosted.periodic.powerTiming="application"
+assert(K.simulate(boostedProfile,1).actions.boosted.total==390,"application snapshot must survive aura expiry")
+boosted.periodic.powerTiming=nil
+assert(not pcall(K.simulate,boostedProfile,1),"power ticks require an explicit sampling policy")
+boosted.periodic.powerTiming="dynamic"
+boosted.channel=boosted.periodic;boosted.periodic=nil
+assert(K.simulate(boostedProfile,1).actions.boosted.total==215,"channel missiles must read current power")
+local charged=action("charged")
+charged.castMs=0;charged.gcdMs=1000;charged.charges={max=2,rechargeMs=5000}
+local chargesProfile=profile(charged);chargesProfile.durationMs=11000
+local recharged=K.simulate(chargesProfile,1)
+assert(recharged.actions.charged.casts==4,"charges must recharge serially at 5000 and 10000")
+assert(recharged.charges.charged.count==0 and recharged.charges.charged.nextAt==15000)
+charged.charges.initial=0
+assert(K.simulate(chargesProfile,1).actions.charged.casts==2,"initially empty charges must recharge")
+charged.charges.initial=3
+assert(not pcall(K.newTrial,chargesProfile,1))
+local trigger,consumer=action("trigger"),action("consumer")
+trigger.castMs=0;trigger.cooldownMs=20000
+trigger.aura={id="charges",durationMs=10000,stacks=2,maxStacks=2}
+consumer.castMs=0;consumer.consumeAura={id="charges",stacks=1,timing="completion"}
+local consumedProfile=profile(trigger);consumedProfile.actions[2]=consumer
+local consumed=K.simulate(consumedProfile,1)
+assert(consumed.actions.consumer.casts==2 and consumed.auras.charges==nil,"aura charges must gate consumers")
+local swing=action("swing")
+swing.castMs=0;swing.cooldownMs=20000;swing.hit=1;swing.crit=1;swing.critMultiplier=2
+swing.min=100;swing.max=100
+swing.meleeWhite={front=true,miss=0,dodge=0,parry=0,glance=0,block=1,glanceMin=.7,glanceMax=.7,blockValue=30}
+local meleeProfile=profile(swing)
+local blocked=K.simulate(meleeProfile,1).actions.swing
+assert(blocked.total==70 and blocked.hits==1 and blocked.crits==0,"block consumes the critical hit's table space")
+swing.meleeWhite.front=false;swing.meleeWhite.parry=1
+assert(K.simulate(meleeProfile,1).actions.swing.total==200,"rear attacks skip parry and block")
+swing.meleeWhite.glance=1
+assert(K.simulate(meleeProfile,1).actions.swing.total==70,"glancing precedes critical hits")
+swing.meleeWhite.dodge=1
+assert(K.simulate(meleeProfile,1).actions.swing.hits==0,"dodge precedes glancing")
+swing.meleeWhite.dodge=0;swing.meleeWhite.glance=0;swing.crit=0
+swing.triggeredOnly=true;swing.cooldownMs=0;swing.gcdMs=0
+swing.autoSwing={firstMs=500,intervalMs=1500}
+local hardcast=action("hardcast")
+hardcast.castMs=5000
+local concurrent=profile(hardcast)
+concurrent.actions[2]=swing
+local swings=K.simulate(concurrent,1)
+assert(swings.actions.swing and swings.actions.swing.casts==7 and swings.actions.hardcast.casts==2,
+        "fixed swings must continue during casts")
+concurrent.durationMs=500
+assert(K.simulate(concurrent,1).actions.swing.total==100,"a swing at the encounter boundary must land")
+swing.enabled=false
+assert(not K.simulate(concurrent,1).actions.swing,"disabled swings must not be scheduled")
+swing.enabled=true
+swing.weapon={hand="main",baseSpeedMs=2000,attackPower=140}
+assert(K.simulate(concurrent,1).actions.swing.total==120,"weapon AP uses base speed, not swing interval")
+swing.weapon.hand="off"
+assert(K.simulate(concurrent,1).actions.swing.total==60,"off-hand penalty applies to base and AP damage")
+concurrent.resources.rage={model="none",max=100,initial=0}
+swing.weapon.rage={multiplier=1,offHandMultiplier=1,twoHand=false}
+assert(math.abs(K.simulate(concurrent,1).resources.rage-3.46)<1e-9)
+swing.crit=1
+assert(math.abs(K.simulate(concurrent,1).resources.rage-6.92)<1e-9)
+swing.meleeWhite.miss=1
+assert(K.simulate(concurrent,1).generated.rage==0,"missed swings must not generate rage")
+swing.meleeWhite.miss=0;swing.crit=0;swing.weapon.hand="main";swing.weapon.rage.twoHand=true
+assert(K.simulate(concurrent,1).resources.rage==9,"two-hand swings use the sourced two-hand factor")
+local offhand=action("offhand")
+offhand.castMs=0;offhand.gcdMs=0;offhand.triggeredOnly=true
+offhand.meleeWhite=swing.meleeWhite
+offhand.autoSwing={firstMs=2400,intervalMs=1000}
+swing.autoSwing.firstMs=2000
+hardcast.castMs=2000;hardcast.cooldownMs=20000;hardcast.resetsSwing=true
+concurrent.actions[3]=offhand;concurrent.durationMs=2999
+local reset=K.simulate(concurrent,1)
+assert(not reset.actions.swing and not reset.actions.offhand,"reset must cancel both original swings")
+concurrent.durationMs=3500
+reset=K.simulate(concurrent,1)
+assert(reset.actions.swing.casts==1 and reset.actions.offhand.casts==1,"both clocks restart from cast completion")
+local incoming=profile(action("spender"))
+incoming.resources.rage={model="none",max=100,initial=0}
+incoming.actions[1].costs.rage=5;incoming.actions[1].cooldownMs=20000
+incoming.incomingRage={
+        {atMs=100,level=40,kind="white",outcome="landed",preArmor=500},
+        {atMs=200,level=40,kind="periodic_or_magic",outcome="landed",preArmor=500},
+        {atMs=300,level=40,kind="physical_special",outcome="landed",postOutcome=250},
+        {atMs=400,level=40,kind="white",outcome="full_block",preArmor=500},
+        {atMs=500,level=40,kind="white",outcome="miss",preArmor=500},
+}
+local underAttack=K.simulate(incoming,1)
+local unitRage=2.5*(1-.2285)*500/(.0091107836*1600+3.225598133*40+4.2652911)
+assert(math.abs(underAttack.generated.rage-4*unitRage)<1e-8,"incoming rage must distinguish the upstream damage stages")
+assert(underAttack.spent.rage==5 and underAttack.actions.spender.casts==1,"incoming rage wakes the APL")
+local builder,finisher=action("builder"),action("finisher")
+builder.castMs=0;builder.gcdMs=1000;builder.spellId=101
+builder.combo={generate=1}
+finisher.castMs=0;finisher.gcdMs=1000;finisher.spellId=102
+finisher.combo={spend=true};finisher.hit=0
+local combos=profile(builder)
+combos.durationMs=3000;combos.actions[2]=finisher
+combos.resources.combo={model="none",max=5,initial=0}
+combos.resources.energy={model="none",max=100,initial=25}
+finisher.costs.energy=10;finisher.refundOnMiss={energy=.8}
+combos.upstreamAPL={type="TypeAPL",priorityList={
+        {action={condition={cmp={op="OpGe",lhs={currentComboPoints={}},rhs={const={val="2"}}}},castSpell={spellId={spellId=102}}}},
+        {action={castSpell={spellId={spellId=101}}}},
+}}
+local missedFinisher=K.simulate(combos,1)
+assert(missedFinisher.actions.finisher.casts==1 and missedFinisher.resources.combo==2 and missedFinisher.spent.combo==0)
+assert(missedFinisher.resources.energy==23 and missedFinisher.refunded.energy==8)
+finisher.hit=1
+local landedFinisher=K.simulate(combos,1)
+assert(landedFinisher.resources.combo==0 and landedFinisher.spent.combo==2)
+assert(landedFinisher.resources.energy==15 and landedFinisher.refunded.energy==0)
+local special=action("special")
+special.castMs=0;special.cooldownMs=20000;special.crit=1
+special.meleeSpecial={front=true,miss=0,dodge=0,parry=0,block=1,blockValue=30}
+local specialProfile=profile(special)
+local specialResult=K.simulate(specialProfile,1).actions.special
+assert(specialResult.total==170 and specialResult.crits==1,"special critical damage is blocked after multiplying")
+special.meleeSpecial.parry=1
+assert(K.simulate(specialProfile,1).actions.special.hits==0)
+special.meleeSpecial.front=false
+assert(K.simulate(specialProfile,1).actions.special.total==200)
+local missile=action("missile")
+missile.travelMs=500;missile.cooldownMs=20000
+local inFlight=profile(missile)
+inFlight.durationMs=2499
+local beforeImpact=K.simulate(inFlight,1).actions.missile
+assert(beforeImpact.casts==1 and beforeImpact.hits==0 and beforeImpact.total==0,"completed projectiles must not deal damage in flight")
+inFlight.durationMs=2500
+local impact=K.simulate(inFlight,1).actions.missile
+assert(impact.casts==1 and impact.hits==1 and impact.total==100,"impact at encounter end still counts")
 print("combat kernel tests passed")

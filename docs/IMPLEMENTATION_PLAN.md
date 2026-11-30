@@ -6,9 +6,9 @@ Acceptance: automatic, standalone, mechanically justified gear comparisons. No s
 | --- | --- | --- |
 | M0 | Audit all tracked sources, baseline Python/Lua, capture and math regressions, reproducible CI | Local audit/fixes complete; live API verification remains |
 | M1 | Versioned spells/items/talents with repeatable generation, mechanic contracts and source integrity | Reproducible talent identities, raw effects/curves/masks/costs and one pinned item on-use record |
-| M2 | Bounded discrete-event execution, resources, auras, periodic effects, procs, cooldowns, channels | Channels/shared cooldowns, mana five-second/tick rules, utility and direct power auras tested; charges/interrupts/snapshots pending |
-| M3 | Talent ID resolution, effective/base stat provenance, attribute/buff interactions | Nine-class tree inference; supported static effects from 15 mage handlers execute; full build legality/effects pending |
-| M4 | Conditional APL, learned-rank resolution, invariant policy across variants | Strict upstream subset translation; complete class policies/rank selection pending |
+| M2 | Bounded discrete-event execution, resources, auras, periodic effects, procs, cooldowns, channels | White/special outcomes, cast swing resets, fixed energy, outgoing/resolved incoming rage, single-target combo and refunds tested; stat derivation and full encounter rules pending |
+| M3 | Talent ID resolution, effective/base stat provenance, attribute/buff interactions | Nine-class tree inference; static effects from 15 Mage, 2 Warlock and 1 Priest handler execute; full build legality/effects pending |
+| M4 | Conditional APL, learned-rank resolution, invariant policy across variants | Strict subset with physical resources and single-target periodic activity/duration; explicit learned-rank ladders; no complete class policy or production profile builder |
 | M5 | All class/tree/level profiles, weapons, pets, racials, healing and mitigation | Not implemented |
 | M6 | Legal equipment resolver, paired seeds, combinations, optimizer, uncertainty | Paired component comparisons preserve talents/ranks/resource models; one on-use item component; legal optimizer absent |
 | M7 | Automatic tooltip integration, frame budget, queue, cancellation, bounded complete-key cache | Native runner/cache wired to frames/invalidation; partial diagnostic opt-in; no certified game jobs submitted |
@@ -16,7 +16,7 @@ Acceptance: automatic, standalone, mechanically justified gear comparisons. No s
 | M9 | Parity, performance, API mocks, all-level observations, coverage certification | Unit regression baseline only |
 | M10 | Clean licensed ZIP, migration/localization, live install and release review | Licensed TOC-versioned ZIP tested; not release-ready |
 
-Execution order: fix demonstrated reliability defects; implement/test shared scheduling and APL contracts without claiming game rules; add versioned mechanic resolvers and gated profiles; connect certified profiles to native UI; measure and certify before enabling recommendations/optional bag indicators.
+Execution order: complete the Mage Frost vertical before expanding other specs. Start with the validated Frostbolt control; implement only the mechanics and APL branches needed by the pinned Frost policy. Build a capture-backed profile with explicit stat and item provenance and legal alternatives, compare equivalent level-60 profiles with WoWSims, and validate level-dependent behavior separately before connecting results to the native tooltip. Keep the certification gate closed on unsupported rules or missing evidence.
 
 Each block requires focused tests, regression checks, documentation and accurate coverage. Never wait for unavailable client evidence to improve independent pure components. Do not broaden a supported profile by suppressing warnings.
 

@@ -19,6 +19,31 @@ local function validate(p)
         assert(type(k)=="string" and type(r)=="table","invalid resource")
         ns.ResourceModel.validate(r)
     end
+    local comboPool=p.resources.combo
+    if comboPool then
+        assert(comboPool.model=="none" and (p.targetCount or 1)==1,"combo points require one target and an event-only pool")
+        number(comboPool.max,1,100,"combo maximum",true)
+        number(comboPool.initial,0,comboPool.max,"initial combo points",true)
+    end
+    if p.incomingRage~=nil then
+        assert(p.resources.rage and p.resources.rage.model=="none","incoming rage requires an event-only rage pool")
+        assert(type(p.incomingRage)=="table" and #p.incomingRage<=1000,"invalid incoming rage timeline")
+        local count=#p.incomingRage
+        for index,event in pairs(p.incomingRage) do
+            number(index,1,count,"incoming rage index",true)
+            assert(type(event)=="table","invalid incoming rage event")
+            number(event.atMs,0,p.durationMs,"incoming rage time",true)
+            number(event.level,1,63,"attacker level",true)
+            assert(event.outcome=="landed" or event.outcome=="miss" or event.outcome=="full_block","invalid incoming outcome")
+            assert(event.kind=="white" or event.kind=="periodic_or_magic" or event.kind=="physical_special","invalid incoming damage kind")
+            if event.outcome=="landed" then
+                if event.kind=="physical_special" then number(event.postOutcome,-1e7,1e7,"post-outcome damage")
+                else number(event.preArmor,0,1e7,"pre-armor damage") end
+            end
+            if event.multiplier~=nil then number(event.multiplier,0,100,"incoming rage multiplier") end
+        end
+        for index=1,count do assert(p.incomingRage[index],"sparse incoming rage timeline") end
+    end
     for _,a in ipairs(p.actions) do
         assert(type(a.id)=="string" and a.id~="" and not ids[a.id],"invalid or duplicate action id")
         ids[a.id]=a
@@ -28,8 +53,22 @@ local function validate(p)
             number(a.schoolMask,1,127,"school mask",true)
         end
         number(a.castMs,0,600000,"castMs",true)
+        assert(a.resetsSwing==nil or (type(a.resetsSwing)=="boolean" and
+            (not a.resetsSwing or a.castMs>0)),"swing reset requires a hardcast")
         number(a.gcdMs,0,600000,"gcdMs",true)
         number(a.cooldownMs,0,600000,"cooldownMs",true)
+        if a.charges then
+            assert(not a.triggeredOnly,"triggered actions cannot have charges")
+            number(a.charges.max,1,100,"max charges",true)
+            number(a.charges.initial or a.charges.max,0,a.charges.max,"initial charges",true)
+            number(a.charges.rechargeMs,1,600000,"recharge time",true)
+        end
+        if a.consumeAura then
+            assert(type(a.consumeAura.id)=="string","invalid consumed aura")
+            number(a.consumeAura.stacks,1,100,"consumed stacks",true)
+            assert(a.consumeAura.timing=="start" or a.consumeAura.timing=="completion","missing aura consumption timing")
+            assert(not a.triggeredOnly,"triggered aura consumers are unsupported")
+        end
         if a.sharedCooldown then
             assert(type(a.sharedCooldown.id)=="string" and a.sharedCooldown.id~="","invalid shared cooldown")
             number(a.sharedCooldown.durationMs,1,600000,"shared cooldown duration",true)
@@ -40,11 +79,52 @@ local function validate(p)
         number(a.hit,0,1,"hit probability")
         number(a.crit,0,1,"crit probability")
         number(a.critMultiplier,1,10,"crit multiplier")
+        if a.meleeWhite~=nil or a.meleeSpecial~=nil then
+            assert(a.meleeWhite==nil or a.meleeSpecial==nil,"ambiguous melee outcome model")
+            local attack=a.meleeWhite or a.meleeSpecial
+            assert(a.kind=="damage" and a.hit==1 and not a.periodic and not a.channel and not p.talentSnapshot
+                and (a.spellPowerCoefficient or 0)==0,"melee attacks require explicit physical inputs")
+            assert(type(attack)=="table" and type(attack.front)=="boolean","invalid melee attack position")
+            for _,outcome in ipairs({"miss","dodge","parry","block"}) do
+                number(attack[outcome],0,1,"melee attack probability")
+            end
+            if a.meleeWhite then
+                number(attack.glance,0,1,"glance probability")
+                number(attack.glanceMin,0,1,"minimum glance multiplier")
+                number(attack.glanceMax,attack.glanceMin,1,"maximum glance multiplier")
+            end
+            number(attack.blockValue,0,1e9,"block value")
+        end
         assert(a.enabled==nil or type(a.enabled)=="boolean","invalid action availability")
+        if a.combo~=nil then
+            assert(comboPool and type(a.combo)=="table" and a.kind=="damage" and not a.triggeredOnly
+                and not a.channel and a.castMs==0,"combo actions require an instant direct action and a combo pool")
+            assert(a.combo.spend==true or a.combo.spend==nil,"invalid combo spend flag")
+            if a.combo.spend then assert(a.combo.generate==nil,"combo finisher cannot generate points")
+            else number(a.combo.generate,1,comboPool.max,"combo generation",true) end
+        end
         assert(a.triggeredOnly==nil or type(a.triggeredOnly)=="boolean","invalid triggered action")
         if a.triggeredOnly then
             assert(a.castMs==0 and a.gcdMs==0 and a.cooldownMs==0 and next(a.costs)==nil,
                 "triggered actions must be immediate and free")
+        end
+        if a.autoSwing~=nil then
+            assert(a.triggeredOnly and a.meleeWhite and type(a.autoSwing)=="table","auto swing requires a triggered white attack")
+            number(a.autoSwing.firstMs,0,600000,"first swing offset",true)
+            number(a.autoSwing.intervalMs,1,600000,"swing interval",true)
+        end
+        if a.weapon~=nil then
+            assert(a.autoSwing and type(a.weapon)=="table","weapon inputs require an auto swing")
+            assert(a.weapon.hand=="main" or a.weapon.hand=="off","invalid weapon hand")
+            number(a.weapon.baseSpeedMs,1,600000,"base weapon speed",true)
+            number(a.weapon.attackPower,0,1e9,"weapon attack power")
+            if a.weapon.rage~=nil then
+                local rage=a.weapon.rage
+                assert(type(rage)=="table" and p.resources.rage and p.resources.rage.model=="none","swing rage requires an event-only rage pool")
+                assert(type(rage.twoHand)=="boolean" and (not rage.twoHand or a.weapon.hand=="main"),"invalid two-hand rage setting")
+                number(rage.multiplier,0,100,"base rage multiplier")
+                number(rage.offHandMultiplier,0,100,"off-hand rage multiplier")
+            end
         end
         if a.proc then
             assert(a.proc.trigger=="hit" or a.proc.trigger=="crit","unsupported proc trigger")
@@ -61,8 +141,9 @@ local function validate(p)
                 number(a.aura.power.healing,0,1e9,"aura healing power")
                 number(a.aura.power.schoolMask,1,127,"aura power school mask",true)
                 for _,affected in ipairs(p.actions) do
-                    assert(not affected.periodic and not affected.channel,"power auras require periodic snapshot rules")
                     assert(affected.kind=="utility" or affected.spellPowerCoefficient~=nil,"missing power coefficient for aura")
+                    local tick=affected.periodic or affected.channel
+                    if tick then assert(tick.spellPowerCoefficient~=nil,"missing tick power coefficient") end
                 end
             end
         end
@@ -95,18 +176,47 @@ local function validate(p)
             number(channel.crit,0,1,"channel crit")
             number(channel.critMultiplier,1,10,"channel crit multiplier")
         end
+        local tick=a.periodic or a.channel
+        if tick and tick.spellPowerCoefficient~=nil then
+            number(tick.spellPowerCoefficient,0,100,"tick power coefficient")
+            number(tick.schoolMask,1,127,"tick school mask",true)
+            assert(tick.powerTiming=="dynamic" or tick.powerTiming=="application","missing tick power policy")
+        end
         for _,field in ipairs({"costs","gains"}) do
             assert(type(a[field])=="table","missing "..field)
             for k,v in pairs(a[field]) do
                 assert(p.resources[k],"unknown resource "..tostring(k))
+                assert(k~="combo","combo points require explicit combo rules")
                 number(v,0,p.resources[k].max,field)
             end
         end
     end
     for _,action in ipairs(p.actions) do
+        if action.travelMs~=nil then
+            number(action.travelMs,0,600000,"projectile travel time",true)
+            assert(action.kind=="damage" and not action.meleeWhite and not action.meleeSpecial and not action.channel
+                and not action.periodic and not action.combo and not action.aura and not action.refundOnMiss,
+                "projectile requires a direct spell without application effects")
+        end
+        if action.refundOnMiss~=nil then
+            assert(type(action.refundOnMiss)=="table" and action.kind=="damage" and not action.channel
+                and not action.triggeredOnly,"refunds require a non-channel damage action")
+            for key,ratio in pairs(action.refundOnMiss) do
+                assert((key=="energy" or key=="rage") and action.costs[key]~=nil,"refund requires a matching resource cost")
+                number(ratio,0,1,"refund fraction")
+            end
+        end
+        if action.consumeAura then
+            local found=false
+            for _,source in ipairs(p.actions) do
+                if source.aura and source.aura.id==action.consumeAura.id and source.aura.maxStacks>=action.consumeAura.stacks then found=true end
+            end
+            assert(found,"unknown or insufficient aura charge source")
+        end
         if action.proc then
-            assert(ids[action.proc.action] and ids[action.proc.action].triggeredOnly,"unknown triggered action")
-            assert(not action.triggeredOnly,"recursive proc chains are unsupported")
+            local target=ids[action.proc.action]
+            assert(target and target.triggeredOnly and not target.autoSwing,"unknown triggered action")
+            assert(not action.triggeredOnly or action.autoSwing,"recursive proc chains are unsupported")
         end
     end
 end
@@ -154,7 +264,8 @@ local function iteration(p,random)
     local queue=ns.EventQueue.new()
     local now,gcd,eventCount=0,0,0
     local casting,decisionAt,decisionVersion=false,nil,0
-    local procReady,sharedReady={},{}
+    local procReady,sharedReady,charges={},{},{}
+    local activeChannel
     local resourceModel=ns.ResourceModel.new(p.resources)
     local ready,resources,totals,actions,periodics={},resourceModel.values,{damage=0,heal=0},{},{}
     local spent,wasted=resourceModel.spent,resourceModel.wasted
@@ -163,7 +274,7 @@ local function iteration(p,random)
     local policy=ns.APL.compile(p)
     local state={resources=resources,pools=p.resources,ready=ready,auras=auras,known=known,
         durationMs=p.durationMs,targetCount=p.targetCount or 1,resourceModel=resourceModel,
-        actions=actionById,sharedReady=sharedReady}
+        actions=actionById,sharedReady=sharedReady,charges=charges,periodics=periodics}
     local trial={status="pending"}
     local function advance(to)
         resourceModel:advance(to)
@@ -172,6 +283,12 @@ local function iteration(p,random)
     local function enqueue(at,priority,kind,payload)
         if at<=p.durationMs then queue:push(at,priority,kind,payload) end
     end
+    local swings={}
+    local function scheduleSwing(action,at)
+        local event={action=action,triggered=true}
+        swings[action.id]=event
+        enqueue(at,2,"completion",event)
+    end
     local function decide(at)
         if casting or at>=p.durationMs or (decisionAt and decisionAt<=at) then return end
         decisionAt=at;decisionVersion=decisionVersion+1
@@ -179,25 +296,35 @@ local function iteration(p,random)
     end
     local function earliest(action)
         local at=math.max(now,ready[action.id] or 0,action.gcdMs>0 and gcd or 0)
+        if action.combo and action.combo.spend and resources.combo<1 then return math.huge end
+        local charge=charges[action.id]
+        if charge and charge.count==0 then at=math.max(at,charge.nextAt) end
+        if action.consumeAura then
+            local aura=auras[action.consumeAura.id]
+            if not aura or aura.expires<=now or aura.stacks<action.consumeAura.stacks then return math.huge end
+        end
         if action.sharedCooldown then at=math.max(at,sharedReady[action.sharedCooldown.id] or 0) end
         for key,cost in pairs(action.costs) do
             at=math.max(at,resourceModel:availableAt(key,cost))
         end
         return at
     end
+    local function consumeAura(action,timing)
+        local effect=action.consumeAura
+        if not effect or effect.timing~=timing then return end
+        local aura=auras[effect.id]
+        if aura and aura.expires>now then
+            aura.stacks=math.max(0,aura.stacks-effect.stacks)
+            if aura.stacks==0 then auras[effect.id]=nil end
+        end
+    end
     local function pay(action)
         for key,cost in pairs(action.costs) do
             resourceModel:spend(key,cost,action.channel and now+action.channel.intervalMs*action.channel.ticks)
         end
     end
-    local function resolve(action,effect,isTick)
-        local row=actions[action.id] or {casts=0,ticks=0,hits=0,crits=0,total=0}
-        actions[action.id]=row
-        if isTick then row.ticks=row.ticks+1 else row.casts=row.casts+1 end
-        if action.kind=="utility" then return true end
-        if random()>=effect.hit then return false end
-        row.hits=row.hits+1
-        local amount=effect.min+(effect.max-effect.min)*random()
+    local function powerBonus(action,effect)
+        local amount=0
         if effect.spellPowerCoefficient then
             for _,aura in pairs(auras) do
                 if aura.power and aura.expires>now and sharesSchool(aura.power.schoolMask,effect.schoolMask) then
@@ -206,20 +333,75 @@ local function iteration(p,random)
                 end
             end
         end
-        local critical=random()<effect.crit
-        if critical then amount=amount*effect.critMultiplier;row.crits=row.crits+1 end
+        return amount
+    end
+    local function samplePower(action,effect)
+        if effect.powerTiming~="application" then return effect end
+        local sampled=copy(effect)
+        local bonus=powerBonus(action,effect)
+        sampled.min=sampled.min+bonus;sampled.max=sampled.max+bonus
+        sampled.spellPowerCoefficient=nil
+        return sampled
+    end
+    local whiteOrder={"miss","dodge","parry","glance","block"}
+    local function meleeOutcome(attack,isWhite,crit,roll)
+        local threshold=0
+        for _,outcome in ipairs(whiteOrder) do
+            if (isWhite or outcome~="glance") and (attack.front or (outcome~="parry" and outcome~="block")) then
+                threshold=threshold+attack[outcome]
+                if roll<threshold then return outcome end
+            end
+        end
+        return roll<threshold+crit and "crit" or "hit"
+    end
+    local function deal(action,amount,critical,weapon)
+        local row=actions[action.id]
+        row.hits=row.hits+1
+        if critical then row.crits=row.crits+1 end
         row.total=row.total+amount
         totals[action.kind]=totals[action.kind]+amount
+        if weapon and weapon.rage then
+            local rage=weapon.rage
+            local factor=rage.twoHand and 4.5 or 3.46
+            if weapon.hand=="off" then factor=factor*.5*rage.offHandMultiplier end
+            if critical then factor=factor*2 end
+            resourceModel:gain("rage",factor*weapon.baseSpeedMs/1000*rage.multiplier)
+        end
         local proc=action.proc
         if proc and (proc.trigger=="hit" or critical) and now>=(procReady[action.id] or 0) and random()<proc.chance then
             procReady[action.id]=now+proc.icdMs
-            for _,candidate in ipairs(p.actions) do
-                if candidate.id==proc.action and candidate.enabled~=false then
-                    enqueue(now,2,"completion",{action=candidate,triggered=true})
-                    break
-                end
-            end
+            local candidate=actionById[proc.action]
+            if candidate.enabled~=false then enqueue(now,2,"completion",{action=candidate,triggered=true}) end
         end
+    end
+    local function resolve(action,effect,isTick)
+        local row=actions[action.id] or {casts=0,ticks=0,hits=0,crits=0,total=0}
+        actions[action.id]=row
+        if isTick then row.ticks=row.ticks+1 else row.casts=row.casts+1 end
+        if action.kind=="utility" then return true end
+        local white=effect.meleeWhite
+        local attack=white or effect.meleeSpecial
+        local outcome
+        if attack then
+            outcome=meleeOutcome(attack,white~=nil,white and effect.crit or 0,random())
+            if outcome=="miss" or outcome=="dodge" or outcome=="parry" then return false end
+        elseif random()>=effect.hit then return false end
+        local amount=effect.min+(effect.max-effect.min)*random()+powerBonus(action,effect)
+        local critical
+        if white then
+            local weapon=effect.weapon
+            if weapon then
+                amount=amount+weapon.baseSpeedMs*weapon.attackPower/14000
+                if weapon.hand=="off" then amount=amount*.5 end
+            end
+            critical=outcome=="crit"
+            if outcome=="glance" then amount=amount*(white.glanceMin+random()*(white.glanceMax-white.glanceMin)) end
+        else critical=random()<effect.crit end
+        if critical then amount=amount*effect.critMultiplier end
+        if outcome=="block" then amount=math.max(0,amount-attack.blockValue) end
+        if not isTick and (action.travelMs or 0)>0 then
+            enqueue(now+action.travelMs,2,"impact",{action=action,amount=amount,critical=critical})
+        else deal(action,amount,critical,effect.weapon) end
         return true
     end
     local function handle(event)
@@ -229,24 +411,50 @@ local function iteration(p,random)
             decisionAt=nil
             if now>=p.durationMs then return end
             state.now=now
-            local choice,nextAt=ns.APL.choose(policy,state,earliest)
+            local choice,nextAt,entry=ns.APL.choose(policy,state,earliest)
             if not choice then
                 decide(nextAt)
             elseif now+choice.castMs<=p.durationMs then
                 casting=true
+                consumeAura(choice,"start")
                 if choice.costTiming~="completion" then pay(choice) end
+                local charge=charges[choice.id]
+                if charge then
+                    charge.count=charge.count-1
+                    if not charge.nextAt then
+                        charge.nextAt=now+choice.charges.rechargeMs
+                        enqueue(charge.nextAt,1,"recharge",{action=choice})
+                    end
+                end
                 ready[choice.id]=now+choice.cooldownMs+(choice.cooldownTiming=="completion" and choice.castMs or 0)
                 if choice.sharedCooldown then
                     sharedReady[choice.sharedCooldown.id]=now+choice.sharedCooldown.durationMs+
                         (choice.cooldownTiming=="completion" and choice.castMs or 0)
                 end
                 gcd=math.max(gcd,now+choice.gcdMs)
-                enqueue(now+choice.castMs,2,"completion",{action=choice})
+                if choice.resetsSwing then
+                    for _,swing in ipairs(p.actions) do
+                        if swings[swing.id] then scheduleSwing(swing,now+choice.castMs+swing.autoSwing.intervalMs) end
+                    end
+                end
+                enqueue(now+choice.castMs,2,"completion",{action=choice,entry=entry})
             end
         elseif event.kind=="completion" then
+            if action.autoSwing then
+                if swings[action.id]~=event.payload then return end
+                scheduleSwing(action,now+action.autoSwing.intervalMs)
+            end
             if not event.payload.triggered then casting=action.channel~=nil end
             if action.costTiming=="completion" then pay(action) end
             local landed=resolve(action,action,false)
+            if not landed and action.refundOnMiss then
+                for key,ratio in pairs(action.refundOnMiss) do resourceModel:refund(key,action.costs[key]*ratio) end
+            end
+            if landed and action.combo then
+                if action.combo.spend then resourceModel:spend("combo",resources.combo)
+                else resourceModel:gain("combo",action.combo.generate) end
+            end
+            consumeAura(action,"completion")
             if landed and action.aura then
                 local effect=action.aura
                 local previous=auras[effect.id]
@@ -259,38 +467,83 @@ local function iteration(p,random)
                 resourceModel:gain(key,gain)
             end
             if landed and action.periodic then
-                local generation=(periodics[action.id] or 0)+1
-                periodics[action.id]=generation
-                enqueue(now+action.periodic.intervalMs,3,"tick",{action=action,generation=generation,index=1})
+                local instance={expires=now+action.periodic.intervalMs*action.periodic.ticks}
+                periodics[action.id]=instance
+                enqueue(now+action.periodic.intervalMs,3,"tick",{action=action,instance=instance,index=1,
+                    effect=samplePower(action,action.periodic)})
             end
             if action.channel then
-                enqueue(now+action.channel.intervalMs,3,"channel_tick",{action=action,index=1})
-                enqueue(now+action.channel.intervalMs*action.channel.ticks,1,"channel_end",{action=action})
+                activeChannel={action=action,entry=event.payload.entry}
+                enqueue(now+action.channel.intervalMs,3,"channel_tick",{action=action,index=1,
+                    effect=samplePower(action,action.channel),channel=activeChannel})
+                enqueue(now+action.channel.intervalMs*action.channel.ticks,1,"channel_end",{action=action,channel=activeChannel})
             end
+            decide(now)
+        elseif event.kind=="impact" then
+            deal(action,event.payload.amount,event.payload.critical)
+            decide(now)
+        elseif event.kind=="recharge" then
+            local charge=charges[action.id]
+            charge.count=charge.count+1;charge.nextAt=nil
+            if charge.count<action.charges.max then
+                charge.nextAt=now+action.charges.rechargeMs
+                enqueue(charge.nextAt,1,"recharge",{action=action})
+            end
+            decide(now)
+        elseif event.kind=="incoming_rage" then
+            resourceModel:gain("rage",ns.ResourceModel.incomingRage(event.payload))
             decide(now)
         elseif event.kind=="resource_tick" then
             resourceModel:tick()
             decide(now)
             enqueue(now+100,1,"resource_tick")
         elseif event.kind=="channel_tick" then
-            resolve(action,action.channel,true)
+            if activeChannel~=event.payload.channel then return end
+            resolve(action,event.payload.effect,true)
             if event.payload.index<action.channel.ticks then
-                enqueue(now+action.channel.intervalMs,3,"channel_tick",{action=action,index=event.payload.index+1})
+                enqueue(now,1,"channel_check",{action=action,channel=activeChannel})
+                enqueue(now+action.channel.intervalMs,3,"channel_tick",{action=action,index=event.payload.index+1,
+                    effect=event.payload.effect,channel=activeChannel})
+            end
+        elseif event.kind=="channel_check" then
+            if activeChannel~=event.payload.channel or now<gcd then return end
+            local entry=activeChannel.entry
+            state.now=now
+            if entry and entry.interruptIf and ns.APL.evaluate(entry.interruptIf,state) then
+                local nextAction=ns.APL.choose(policy,state,earliest)
+                if nextAction and (nextAction.id~=action.id or entry.allowRecast) then
+                    activeChannel=nil;casting=false;resourceModel:endChannel();decide(now)
+                end
             end
         elseif event.kind=="channel_end" then
-            casting=false;decide(now)
+            if activeChannel~=event.payload.channel then return end
+            activeChannel=nil;casting=false;resourceModel:endChannel();decide(now)
         elseif event.kind=="expire" then
             if auras[event.payload.id]==event.payload.aura then auras[event.payload.id]=nil;decide(now) end
-        elseif event.kind=="tick" and periodics[action.id]==event.payload.generation then
-            resolve(action,action.periodic,true)
+        elseif event.kind=="tick" and periodics[action.id]==event.payload.instance then
+            resolve(action,event.payload.effect,true)
             if event.payload.index<action.periodic.ticks then
                 enqueue(now+action.periodic.intervalMs,3,"tick",{
-                    action=action,generation=event.payload.generation,index=event.payload.index+1})
+                    action=action,instance=event.payload.instance,index=event.payload.index+1,effect=event.payload.effect})
             end
         end
     end
+    for _,action in ipairs(p.actions) do
+        if action.autoSwing and action.enabled~=false then
+            scheduleSwing(action,action.autoSwing.firstMs)
+        end
+        if action.charges then
+            local count=action.charges.initial or action.charges.max
+            charges[action.id]={count=count}
+            if count<action.charges.max then
+                charges[action.id].nextAt=action.charges.rechargeMs
+                enqueue(action.charges.rechargeMs,1,"recharge",{action=action})
+            end
+        end
+    end
+    for _,incoming in ipairs(p.incomingRage or {}) do enqueue(incoming.atMs,1,"incoming_rage",incoming) end
     decide(0)
-    if resourceModel.hasMana then enqueue(100,1,"resource_tick") end
+    if resourceModel.hasTicks then enqueue(100,1,"resource_tick") end
     function trial:stepEvents(limit)
         number(limit,1,1000,"event batch",true)
         assert(self.status~="cancelled","job cancelled")
@@ -315,8 +568,8 @@ local function iteration(p,random)
     function trial:result()
         assert(self.status=="complete","trial incomplete")
         return {dps=totals.damage*1000/p.durationMs,hps=totals.heal*1000/p.durationMs,
-            actions=copy(actions),resources=copy(resources),spent=copy(spent),wasted=copy(wasted),
-            auras=copy(auras),events=eventCount,sharedCooldowns=copy(sharedReady),generated=copy(resourceModel.generated)}
+            actions=copy(actions),resources=copy(resources),spent=copy(spent),wasted=copy(wasted),refunded=copy(resourceModel.refunded),
+            auras=copy(auras),events=eventCount,sharedCooldowns=copy(sharedReady),generated=copy(resourceModel.generated),charges=copy(charges)}
     end
     return trial
 end

@@ -19,4 +19,14 @@ assert(not m.direct(10179,46,nil,0))
 local snapshot={character={level=46,class="MAGE"},spellbook={schools={["5"]={power=134}},stats={attackPower=0},entries={a={id=10179,name="Frostbolt",passive=false,castTimeMs=2500},b={id=10179,passive=false}}}}
 local known=m.known(snapshot)
 assert(#known==1 and known[1].id==10179)
+local frostbolt={116,205,837,7322,8406,8407,8408,10179,10180,10181,25304}
+snapshot.spellbook.entries.lower={id=8408,passive=false}
+snapshot.spellbook.status="captured"
+assert(m.learnedRank(snapshot,frostbolt)==10179)
+snapshot.spellbook.entries.higher={id=10180}
+local rank,reason=m.learnedRank(snapshot,frostbolt)
+assert(rank==nil and reason=="uncertain_spell_rank")
+snapshot.spellbook.entries.higher=nil
+snapshot.spellbook.status="partial"
+assert(m.learnedRank(snapshot,frostbolt)==nil)
 print("spell model tests passed")

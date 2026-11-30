@@ -4,8 +4,9 @@ ns.TalentEffects=M
 local handlers={MAGE={improvedFrostbolt=true,iceShards=true,frostChanneling=true,
     improvedFrostNova=true,improvedConeOfCold=true,accelerant=true,incineration=true,
     improvedFireBlast=true,improvedFlamestrike=true,criticalMass=true,arcaneImpact=true,
-    arcaneInstability=true,precision=true,arcaneMind=true}}
-local flat={[7]="crit",[10]="castMs",[11]="cooldownMs"}
+    arcaneInstability=true,precision=true,arcaneMind=true},
+    WARLOCK={improvedCorruption=true,shadowMastery=true},PRIEST={shadowFocus=true}}
+local flat={[7]="crit",[10]="castMs",[11]="cooldownMs",[16]="hit"}
 local percent={[0]="direct",[14]="cost",[15]="critBonus",[22]="periodic"}
 local function intersects(left,right)
     while left>0 and right>0 do
@@ -61,7 +62,7 @@ function M.apply(profile,snapshot)
                         if matched or kind=="globalCrit" or kind=="globalHit" then
                             if kind=="castMs" or kind=="cooldownMs" then action[kind]=math.max(0,action[kind]+value)
                             elseif kind=="crit" or kind=="globalCrit" then action.crit=action.crit+value/100
-                            elseif kind=="globalHit" then action.hit=action.hit+value/100
+                            elseif kind=="hit" or kind=="globalHit" then action.hit=action.hit+value/100
                             elseif kind=="direct" then
                                 action.min=action.min*(1+value/100);action.max=action.max*(1+value/100)
                                 if action.spellPowerCoefficient then action.spellPowerCoefficient=action.spellPowerCoefficient*(1+value/100) end
@@ -73,7 +74,10 @@ function M.apply(profile,snapshot)
                         end
                         local periodic=action.periodic
                         if periodic and (matches(effect,periodic.spellId) or kind=="globalCrit" or kind=="globalHit") then
-                            if kind=="periodic" then periodic.min=periodic.min*(1+value/100);periodic.max=periodic.max*(1+value/100)
+                            if kind=="periodic" then
+                                local multiplier=1+value/100
+                                periodic.min=periodic.min*multiplier;periodic.max=periodic.max*multiplier
+                                if periodic.spellPowerCoefficient then periodic.spellPowerCoefficient=periodic.spellPowerCoefficient*multiplier end
                             elseif kind=="crit" or kind=="globalCrit" then periodic.crit=periodic.crit+value/100
                             elseif kind=="globalHit" then periodic.hit=periodic.hit+value/100
                             elseif kind=="critBonus" then periodic.talentCritBonus=(periodic.talentCritBonus or 0)+value/100 end

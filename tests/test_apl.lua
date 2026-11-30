@@ -60,4 +60,40 @@ local shared={source="synthetic",durationMs=5000,resources={},actions={first,sec
     {action="first"},{action="second"},{action="probe",condition={op="gt",left={kind="cooldownMs",id="second"},right=0}},
 }}
 assert(ns.CombatKernel.simulate(shared,1).actions.probe.casts==1,"APL must observe shared cooldowns")
+local channel,replacement=action("channel"),action("replacement")
+channel.spellId=300;channel.min=0;channel.max=0;channel.costs.mana=50;channel.cooldownMs=20000
+channel.channel={intervalMs=1000,ticks=8,min=10,max=10,hit=1,crit=0,critMultiplier=2}
+replacement.spellId=400;replacement.cooldownMs=20000
+local interrupted={source="synthetic",durationMs=10000,
+    resources={mana={model="mana_five_second",max=100,initial=100,castingPerSecond=2,idlePerSecond=10}},
+    actions={channel,replacement},upstreamAPL={type="TypeAPL",priorityList={
+        {action={condition={cmp={op="OpGe",lhs={currentTime={}},rhs={const={val="2s"}}}},castSpell={spellId={spellId=400}}}},
+        {action={channelSpell={spellId={spellId=300},interruptIf={cmp={op="OpGe",lhs={currentTime={}},rhs={const={val="2s"}}}}}}},
+    }}}
+local clipped=ns.CombatKernel.simulate(interrupted,1)
+assert(clipped.actions.channel.ticks==2 and clipped.actions.replacement.casts==1,"interrupt only after eligible tick")
+assert(clipped.resources.mana==100,"clipping must stop channel suppression but retain five-second suppression")
+interrupted.resources.mana.castingPerSecond=0;interrupted.resources.mana.idlePerSecond=5
+assert(ns.CombatKernel.simulate(interrupted,1).resources.mana==75)
+interrupted.upstreamAPL.priorityList[1]=interrupted.upstreamAPL.priorityList[2]
+interrupted.upstreamAPL.priorityList[2]=nil;channel.costs={};channel.cooldownMs=0
+local unclipped=ns.CombatKernel.simulate(interrupted,1)
+assert(unclipped.actions.channel.casts==2 and unclipped.actions.channel.ticks==10,"same channel must not recast by default")
+interrupted.upstreamAPL.priorityList[1].action.channelSpell.allowRecast=true
+local recast=ns.CombatKernel.simulate(interrupted,1)
+assert(recast.actions.channel.casts==9 and recast.actions.channel.ticks==10,"explicit recast must cancel old tick generations")
+local dot=action("dot")
+dot.spellId=700;dot.min=0;dot.max=0
+dot.periodic={intervalMs=1000,ticks=3,min=10,max=10,hit=1,crit=0,critMultiplier=2,refresh="replace"}
+local refresh={source="synthetic",durationMs=7500,resources={},actions={dot},upstreamAPL={type="TypeAPL",priorityList={
+    {action={castSpell={spellId={spellId=700}}}},
+}}}
+local dotCast=refresh.upstreamAPL.priorityList[1].action
+dotCast.condition={cmp={op="OpLe",lhs={dotRemainingTime={spellId={spellId=700}}},rhs={const={val="1s"}}}}
+assert(ns.CombatKernel.simulate(refresh,1).actions.dot.casts==4,"APL wakes at the refresh threshold")
+dotCast.condition={ ["not"]={val={dotIsActive={spellId={spellId=700}}}} }
+local atExpiry=ns.CombatKernel.simulate(refresh,1).actions.dot
+assert(atExpiry.casts==3 and atExpiry.ticks==7,"expiry allows refresh after the final tick")
+refresh.targetCount=2
+assert(not pcall(ns.CombatKernel.prepare,refresh),"multi-target DOT queries must fail closed")
 print("conditional APL and aura tests passed")

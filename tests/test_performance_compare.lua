@@ -38,4 +38,12 @@ stochastic.actions[1].hit=.75;stochastic.actions[1].crit=.25
 local identical=ns.PerformanceCompare.newJob(stochastic,stochastic,50,12345)
 while not identical:stepEvents(7) do end
 assert(identical:result().metrics.dps.delta==0 and identical:result().metrics.dps.deltaSE==0)
+local physical=profile(100)
+physical.actions[1].meleeWhite={front=false,miss=0,dodge=0,parry=0,glance=0,block=0,
+	glanceMin=1,glanceMax=1,blockValue=0}
+assert(not pcall(ns.PerformanceCompare.newJob,profile(100),physical,2,12345),"outcome models must match")
+local fromFront=profile(100)
+fromFront.actions[1].meleeWhite={front=true,miss=0,dodge=0,parry=0,glance=0,block=0,
+	glanceMin=1,glanceMax=1,blockValue=0}
+assert(not pcall(ns.PerformanceCompare.newJob,physical,fromFront,2,12345),"attack position must match")
 print("paired performance tests passed")

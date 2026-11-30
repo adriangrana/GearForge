@@ -68,6 +68,7 @@ def render(raw, sources, reference, items):
     spell_ids.update(spell for spell, lines in rows.items()
                      if class_flags(lines[0])["family"] == 3
                      and any("Type: dbcenums.E_SCHOOL_DAMAGE," in line for line in lines))
+    spell_ids.update((172, 6222, 6223, 7648, 11671, 11672, 25311))
     curves = {int(spell): curve_rows(values) for spell, values in
               re.findall(r"^\s*(\d+):\s*(\{\{[^\n]+\}\}),", text.split("var generatedCurves")[1], re.MULTILINE)}
     talents = {}

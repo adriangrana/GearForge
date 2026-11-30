@@ -4,6 +4,36 @@ local M={}
 ns.SpellModel=M
 local schools={[2]=2,[4]=3,[8]=4,[16]=5,[32]=6,[64]=7}
 local function finite(v) return type(v)=="number" and v==v and v~=math.huge and v~=-math.huge end
+function M.learnedRank(snapshot,rankIds)
+    local book=type(snapshot)=="table" and snapshot.spellbook
+    if type(book)~="table" or book.status~="captured" or type(book.entries)~="table" then
+        return nil,"incomplete_spellbook"
+    end
+    if type(rankIds)~="table" or #rankIds==0 or #rankIds>100 then return nil,"invalid_rank_ladder" end
+    local ranks,states={},{}
+    for index=1,#rankIds do
+        local id=rankIds[index]
+        if not finite(id) or id<1 or id~=math.floor(id) or ranks[id] then return nil,"invalid_rank_ladder" end
+        ranks[id]=index
+    end
+    for index in pairs(rankIds) do
+        if not finite(index) or index<1 or index>#rankIds or index~=math.floor(index) then return nil,"invalid_rank_ladder" end
+    end
+    for _,entry in pairs(book.entries) do
+        if type(entry)~="table" or not finite(entry.id) then return nil,"incomplete_spellbook" end
+        if ranks[entry.id] then
+            local state=entry.passive==false and "active" or entry.passive==true and "passive" or "uncertain"
+            if states[entry.id] and states[entry.id]~=state then state="uncertain" end
+            states[entry.id]=state
+        end
+    end
+    for index=#rankIds,1,-1 do
+        local id=rankIds[index]
+        if states[id]=="uncertain" then return nil,"uncertain_spell_rank" end
+        if states[id]=="active" then return id end
+    end
+    return nil,"rank_not_learned"
+end
 function M.direct(id,level,sp,ap)
     local d=ns.DirectSpellData[id]
     if not d then return nil,"unsupported_direct_effect" end

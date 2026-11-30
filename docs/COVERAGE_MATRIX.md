@@ -32,11 +32,15 @@ Class-independent capture and item-stat UI do not change these statuses. Direct 
 | Equipment candidates / swaps | I, U | Structural only; class/unique/proficiency restrictions unresolved |
 | External engine bridge | I, U | Guarded level-60 requests; transport is not native parity |
 | Talent data / native identity resolver | I, U | 467 pinned definitions; nine-class dominant/hybrid/unspent inference, no build legality |
-| TalentEffects | I, U; sourced formulas | Supported static effects in 15 mage handlers, raw input provenance required; partial/unknown effects remain blockers; no executed upstream parity |
-| ResourceModel / channels / shared cooldowns | I, U; sourced mana timing | Explicit mana rates, 100 ms credits, positive-cost five-second window/paid-channel extension; no stat derivation or interrupts |
-| Conditional APL / auras / procs / periodic effects | I, U synthetic | Structured conditions, strict upstream subset translator, timing/stacks, explicit ICD; full class policies still blocked |
-| ItemEffects / temporary power | I, U; pinned catalog | Base 18820 on-use, direct coefficient and talent interaction; no periodic snapshots, variant/equip certification, sets or enchants |
+| TalentEffects | I, U; sourced formulas | Static effects in 15 Mage, 2 Warlock and 1 Priest handler; raw inputs required; unsupported effects remain blockers; no executable upstream parity |
+| ResourceModel / channels / shared cooldowns | I, U; sourced timing | Mana, base energy, outgoing and explicit resolved incoming rage, single-target combo, miss refunds, limited channel interrupts and sequential charges |
+| Conditional APL / auras / procs / periodic effects | I, U synthetic | Strict upstream subset with single-target periodic activity/duration, timing/stack consumption and explicit ICD; full class policies still blocked |
+| ItemEffects / temporary power | I, U; pinned catalog | Base 18820 on-use; direct power and explicit dynamic/application tick power; no variant/equip certification, sets or enchants |
 | SimulationRunner / cache | I, U | Complete-input keys, coalescing, LRU, cancellation, invalidation, cooperative budget; not live measured |
-| Weapons / pets / incoming damage / effective healing | N | Required per profile |
+| Melee outcomes | I, U; sourced order and formulas | Weapon AP, off-hand penalty, cast resets, white table and basic special table; no gear/level probability derivation or armor |
+| Learned ranks | I, U | Highest active ID from complete book and explicit ordered ladder; no automatic APL ID replacement or profile certification |
+| Frostbolt control | I, U; isolated CLI parity | Exact trained rank, supported static talents, completion cost and projectile travel; three level-60 action comparisons, plus source-backed level-4 fixture |
+| Full Frost vertical | N | Prepull, reactive APL, Frost procs, comparable capture-backed stats and legal equipment, live leveling evidence, and certified tooltip results remain open |
+| Pets / incoming damage / effective healing | N | Required per profile |
 | Full gear optimizer / bag indicators | N | Must wait for certified mechanics and legality |
 | Production-ready profile | N | No P/C/V certification |

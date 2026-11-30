@@ -19,17 +19,27 @@ Implemented the next shared-engine slice: channels, shared cooldowns visible to 
 
 SpellMechanicData is generated from the pinned spell blob and verified item catalog. It preserves masks, talent rank curves and raw multi-pool costs. TalentEffects applies supported static effects from 15 mage talent handlers to explicit unmodified action inputs; unknown talent/effect parts remain listed. Tests cover Ice Shards bonus-only crit scaling, cast reduction, school/class masks, non-linear damage curves, multiplicative damage, mana cost, hit/crit and no double application. Partial handlers do not certify a character.
 
-APL.fromUpstream translates a strict subset of structured priority/group/condition inputs, including seconds-to-milliseconds conversion. Unknown actions, reaction time, prepull and channel interrupts reject the rotation. The pinned full Frost APL is not executable yet. ItemEffects builds the catalog-base on-use action for Talisman of Ephemeral Power (18820): generated 15-second buff, 90-second own cooldown and 15-second shared category lock. Coefficient/talent interaction is tested; item variants and equip legality remain unimplemented. No real capture is relabeled synthetic to produce player numbers.
+APL.fromUpstream translates a strict subset of structured priority/group/condition inputs, including seconds-to-milliseconds conversion. Unknown actions, reaction time and prepull reject the rotation. The pinned full Frost APL is not executable yet. ItemEffects builds the catalog-base on-use action for Talisman of Ephemeral Power (18820): generated 15-second buff, 90-second own cooldown and 15-second shared category lock. Coefficient/talent interaction is tested; item variants and equip legality remain unimplemented. No real capture is relabeled synthetic to produce player numbers.
 
 The partial tooltip diagnostic is opt-in for new settings. Existing explicit auto/manual/off preferences and unrelated settings survive. Commands and the native toggle still activate it; it remains separate from the new mechanics.
 
 ## Continuation
 
+Current checkpoint after `c29aaa5`: ticks can read temporary power dynamically or snapshot it at application; spell charges recharge sequentially, actions can consume aura stacks, and translated channel interruptions are evaluated after eligible ticks. Stale channel events cannot affect a recast. The pinned Warlock Improved Corruption and Shadow Mastery handlers now use the same talent resolver as Mage, including periodic power coefficients. The kernel supports base energy credits (1 per 100 ms) and a single-roll white melee outcome table with explicit probabilities, range and block values. Paired comparisons preserve the attack model and position.
+
 Completed reliability fixes: queued profile isolation; partial capture preservation; inventory/bag API failure detection; hit rating inclusion; multiplicative haste projection; settings preservation; malformed companion record rejection; unknown header modifier rejection; licensed TOC-versioned ZIP. All pass focused tests.
 
 M0 regression after fixes: 38 Python tests and 13 Lua scripts passed before the subsequent engine/data work. Final regression results are recorded in VALIDATION_REPORT.md.
 
-Next executable slice: complete periodic/channel snapshot rules for temporary power, then spell/aura charges and channel interruption required by the pinned class policies. Extend sourced talent/proc/item handlers through those contracts, build learned-rank profiles and validate them against upstream. Keep client-effective stats separate to avoid double application. Do not wire numeric game jobs until a profile's complete mechanics, gear legality and APL are verified.
+Fixed auto-swing clocks now run independently of the APL. Explicit weapon inputs add base-speed attack power scaling, off-hand damage reduction and normalized outgoing rage on landed hits. None of these inputs are inferred from capture yet.
+
+Hardcasts marked `resetsSwing` now restart both clocks. The kernel supports explicit melee-special outcome tables, normalized incoming rage from resolved damage events, single-target combo builders/finishers and explicit miss refunds. The APL importer reads energy, rage and current-target combo points. Priest Shadow Focus now applies its pinned mask, and SpellModel can select the highest active learned ID from an explicit ordered ladder and complete book without altering APL references.
+
+Single-target APL policies can query periodic activity and remaining time, waking at a refresh threshold without polling. A refresh replaces the previous tick instance. Explicit target selectors remain unsupported.
+
+The first Frost vertical starts with `FrostReference`: a synthetic single-action profile from ranked Frostbolt, supported static talents, explicit pre-talent stats, mana payment at cast completion and projectile damage at impact. The pinned WoWSims CLI matches Frostbolt action damage at level 60 for baseline, injected spell power and one static neck item; the native side takes explicit power and does not resolve equipment. The level-4 fixture verifies rank, cost and cast time, not live parity.
+
+Next executable slice: follow the pinned Frost APL and its spell handlers. Distinguish cast-result and impact callbacks before wiring Fingers of Frost, Winter's Chill and Ice Lance; support the required prepull, proc and cooldown branches without dropping unsupported operations. Build the real profile with proven pre-talent and equipment inputs. Keep the tooltip gate closed until equivalent profiles pass validation.
 
 Pending independent blocks: legal equipment resolver/optimizer, game stat dependencies, weapon/pet/healing/mitigation models, real APL/rank selection, class profiles, complete effect datasets. External evidence gates: real Forever API/visual/frame-budget validation, low-level observations, and equivalent level-60 upstream parity. These gates do not imply the independent blocks are complete.
 
@@ -37,6 +47,6 @@ No push, publication, game installation or live-client validation performed. No 
 
 ## Saved Handoff
 
-Local changes remain uncommitted on main; initial worktree was clean. Latest tests: 42 Python methods and 20 Lua scripts, all pass. All addon modules syntax-load with Lua 5.1. Development ZIP path: dist/GearForge-0.1.18-alpha.zip, ignored by Git. Source talent JSON and the pinned upstream reference checkout live only in ignored .gearforge/. Requirements-dev pins Lupa 2.6; the player package does not contain it.
+Latest tests: 42 Python methods and 21 Lua scripts, all pass. All addon modules syntax-load with Lua 5.1. Development ZIP path: dist/GearForge-0.1.18-alpha.zip, ignored by Git. Source talent JSON, the pinned upstream checkout and the verified CLI live only in ignored .gearforge/. Requirements-dev pins Lupa 2.6; the player package does not contain it.
 
 Focused continuation command: `python scripts/test_lua.py tests/test_resource_model.lua tests/test_talent_effects.lua tests/test_combat_kernel.lua tests/test_apl.lua`. Follow the independent work and evidence gates; do not restart the audit or relabel this checkpoint as a finished simulator. No character name is part of the engine/profile rules.
