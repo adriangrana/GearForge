@@ -81,25 +81,25 @@ local function item(link, id, location, slot, bag, count)
 end
 local function captureTalents()
     local result = array()
-    if not C_Traits then return result, "unavailable" end
+    if not C_Traits then return result, "unavailable", "missing_trait_api" end
     local config = C_ClassTalents and safe(C_ClassTalents.GetActiveConfigID)
-    if not config and C_SpecializationInfo then
+    if (not config or config == 0) and C_SpecializationInfo then
         local group = safe(C_SpecializationInfo.GetActiveSpecGroup) or 1
         config = safe(C_SpecializationInfo.GetCombatConfigIDForSpecGroup, group)
     end
-    if not config then return result, "unavailable" end
+    if not config or config == 0 then return result, "unavailable", "missing_active_config" end
     local info = safe(C_Traits.GetConfigInfo, config)
-    if not info or not info.treeIDs then return result, "unavailable" end
+    if not info or not info.treeIDs or #info.treeIDs == 0 then return result, "unavailable", "missing_config_trees" end
     for _, tree in ipairs(info.treeIDs) do
         local nodes = safe(C_Traits.GetTreeNodes, tree)
-        if not nodes then return result, "partial" end
+        if not nodes then return result, "partial", "missing_tree_nodes:" .. tree end
         for _, nodeID in ipairs(nodes) do
             local node = safe(C_Traits.GetNodeInfo, config, nodeID)
-            if not node then return result, "partial" end
+            if not node then return result, "partial", "missing_node:" .. nodeID end
             local rank = node.currentRank or node.ranksPurchased or 0
             if rank > 0 then
                 local entry = node.activeEntry and safe(C_Traits.GetEntryInfo, config, node.activeEntry.entryID)
-                if not entry or not entry.definitionID then return result, "partial" end
+                if not entry or not entry.definitionID then return result, "partial", "missing_active_entry:" .. nodeID end
                 result[#result+1] = {definitionId=entry.definitionID, rank=rank}
             end
         end
@@ -134,12 +134,12 @@ function GF.capture()
     else
         warnings[#warnings+1] = "container_api_unavailable"
     end
-    local talents, talentStatus = captureTalents()
+    local talents, talentStatus, talentReason = captureTalents()
     local snapshot = {
-        schemaVersion=2, addonVersion="0.1.4-alpha", capturedAt=time(),
+        schemaVersion=2, addonVersion="0.1.5-alpha", capturedAt=time(),
         client={version=version,build=build,interface=interface,locale=GetLocale()},
         character={name=UnitName("player"), realm=GetRealmName(), class=class, race=race, level=UnitLevel("player")},
-        equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, warnings=warnings,
+        equipped=equipped, bags=bags, talents=talents, talentStatus=talentStatus, talentReason=talentReason, warnings=warnings,
         spellbook=ns.Spellbook.capture(), combat=ns.Spells.capture()
     }
     GearForgeDB = { schemaVersion=2, snapshotJSON=json(snapshot) }
@@ -170,7 +170,7 @@ local function show(mode)
         p:SetScript("OnDragStop", p.StopMovingOrSizing)
         local title = p:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
         title:SetPoint("TOPLEFT",16,-15)
-        title:SetText("GearForge | 0.1.4 alpha")
+        title:SetText("GearForge | 0.1.5 alpha")
         local close = CreateFrame("Button",nil,p,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT",-2,-2)
         local status = p:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -226,6 +226,7 @@ local function schedule()
     end)
 end
 frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 frame:RegisterEvent("BAG_UPDATE_DELAYED")
 frame:RegisterEvent("PLAYER_LEVEL_UP")
@@ -235,7 +236,13 @@ pcall(frame.RegisterEvent,frame,"SPELLS_CHANGED")
 pcall(frame.RegisterEvent,frame,"TRAIT_CONFIG_UPDATED")
 pcall(frame.RegisterEvent,frame,"ACTIVE_COMBAT_CONFIG_CHANGED")
 frame:SetScript("OnEvent",function(_,event)
-    if event == "PLAYER_LOGOUT" then refresh()
+    if event == "PLAYER_LOGOUT" then
+        -- Trait APIs may be unavailable during teardown. Persist the most recent
+        -- in-world capture instead of overwriting it with a logout snapshot.
+        return
+    elseif event == "PLAYER_LOGIN" then
+        schedule()
+        C_Timer.After(3,function() if not InCombatLockdown() then refresh() end end)
     else schedule() end
 end)
 SLASH_GEARFORGE1 = "/gearforge"
@@ -244,7 +251,7 @@ SlashCmdList.GEARFORGE = function(msg)
     if InCombatLockdown() then print("GearForge: available out of combat."); return end
     if msg == "status" then
         local s = refresh()
-        if s then print("GearForge: " .. #s.equipped .. " equipped, " .. #s.bags .. " bag entries; talents: " .. s.talentStatus) end
+        if s then print("GearForge: " .. #s.equipped .. " equipped, " .. #s.bags .. " bag entries; talents: " .. s.talentStatus .. " (" .. #s.talents .. " entries)" .. (s.talentReason and "; " .. s.talentReason or "")) end
     elseif msg == "spellbook" then show("spellbook")
     elseif msg == "spells" then show("spells")
     elseif msg == "export" then show("export")

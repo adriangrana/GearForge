@@ -69,3 +69,7 @@ See [engine integration](docs/ENGINE_INTEGRATION.md). This is a guarded bridge f
 ## Versioned item catalog and mapping audit
 
 Run `python -m simulator.catalog --download` once to fetch the pinned official database into ignored local `.gearforge/`. The raw bytes are verified against the pinned Git blob SHA. Then run `python -m simulator.audit --wow-dir "PATH_TO_CLIENT"` to inspect item mapping. Unknown bonus lists, extra modifiers, scaling mismatches, ambiguous enchants and absent items are blocked rather than discarded. Mapping success is not legality, effect parity or simulation readiness. The audit does not upload snapshots or execute the combat engine.
+
+### Talent capture diagnostics (0.1.5-alpha)
+
+The addon no longer refreshes character data during PLAYER_LOGOUT, when trait APIs may be unavailable. It persists the last in-world capture; a delayed login refresh and PLAYER_ENTERING_WORLD help initialization. Use /gearforge status before /reload to inspect talent status and reason. Audit --summary now reports gear independently of talent failures; no simulation is enabled by incomplete talent data. Live confirmation required.
