@@ -328,9 +328,9 @@ local function fireBlast(snapshot,stats,hit)
         costTiming="completion",costs={mana=cost.cost},gains={}}
 end
 
-local function buildLeveling(snapshot,delta,adaptive)
+local function buildLeveling(snapshot,delta,adaptive,intellectCrit)
     local stats,reason
-    if delta then stats,reason=ns.CharacterStats.projectObserved(snapshot,delta)
+    if delta then stats,reason=ns.CharacterStats.projectObserved(snapshot,delta,intellectCrit)
     else stats,reason=ns.CharacterStats.observe(snapshot) end
     if not stats then return nil,reason end
     if stats.class~="MAGE" then return nil,"unsupported_class" end
@@ -419,12 +419,12 @@ function M.buildLeveling(snapshot,delta)
     return buildLeveling(snapshot,delta,false)
 end
 
-function M.buildLevelingPair(snapshot,delta)
+function M.buildLevelingPair(snapshot,delta,intellectCrit)
     local fallbackReason
     for _,adaptive in ipairs({true,false}) do
         local baseline,reason,detail=buildLeveling(snapshot,nil,adaptive)
         if baseline then
-            local alternative,reason=buildLeveling(snapshot,delta,adaptive)
+            local alternative,reason=buildLeveling(snapshot,delta,adaptive,intellectCrit)
             if not alternative then return nil,reason end
             return baseline,alternative,fallbackReason
         end

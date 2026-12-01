@@ -16,7 +16,7 @@ GameTooltip={HookScript=function(self,event,handler)
     GetName=function() end,GetItem=function() return "Test item",hovered end,Show=function() end,
     AddLine=function(self,label) lines[label]=true end,AddDoubleLine=function(self,label,value) lines[label]=value end}
 for _,name in ipairs({"SpellMechanicData","EquipmentModel","DirectSpellData","SpellModel","PreviewProfile","PreviewTooltip",
-    "MagicOutcome","TalentData","TalentResolver","TalentEffects","CharacterStats","RatingModel","FrostReference",
+    "MagicOutcome","TalentData","TalentResolver","TalentEffects","CharacterStats","RatingModel","FrostReference","SwapModel","DirectPreview",
     "EventQueue","ResourceModel","APL","CombatKernel","PerformanceCompare","SimulationRunner"}) do
     assert(loadfile("addon/GearForge/"..name..".lua"))("GearForge",ns)
 end
@@ -34,6 +34,9 @@ hovered="item:18820::::::::60::::0"
 lines={}
 callback(GameTooltip)
 assert(lines["Unsupported item or set effect."] and not lines["Spell power"])
+hovered="item:99999999::::::::60::::0"
+lines={};callback(GameTooltip)
+assert(lines["Item outside the supported catalog."] and not lines["GearForge | Comparison unavailable"])
 hovered="item:23125::::::::60::::0"
 GetItemInfo=function() return "Test item",nil,nil,60,55,nil,nil,nil,"INVTYPE_NECK" end
 ns.simulations=ns.SimulationRunner.new({clock=function() return 0 end})
@@ -62,6 +65,38 @@ hovered="item:18814::::::::60::::0"
 GetItemInfo=function() return "Test item",nil,nil,78,60,nil,nil,nil,"INVTYPE_NECK" end
 callback(GameTooltip);drain()
 assert(lines["Intellect"]=="+7" and not lines["DPS delta (95% CI)"])
+assert(lines["Observed intellect is missing or outside the verified mana curve."])
+snapshot.spellbook.attributes={["4"]={effective=125}}
+GetSpellCritChanceFromStat=function(index,value) assert(index==4);return value*.000168 end
+ns.PreviewTooltip.refresh(snapshot)
+cleared();lines={};callback(GameTooltip);drain()
+assert(lines["Mana"]=="+105.00" and lines["Spell crit (pp)"]=="+0.12" and lines["DPS delta (95% CI)"])
+GetSpellCritChanceFromStat=nil
+local staff="item:1664::::::::48::::0"
+local secondary="item:7685::::::::48::::0"
+snapshot.character.level=48
+snapshot.spellbook.entries[1].id=10179
+snapshot.spellbook.entries[2].id=10197
+GetSpellCritChanceFromStat=function(_,value) return value*.000168 end
+snapshot.equipped={{id=1664,itemString=staff,equipLoc="INVTYPE_2HWEAPON",slot=16,location="equipped",
+    itemLevel=41,modifierStatus="ok",enchantId=0,randomSuffixId=0}}
+snapshot.bags={{id=7685,itemString=secondary,equipLoc="INVTYPE_HOLDABLE",slot=1,bag=0,location="bag",
+    itemLevel=37,minLevel=32,modifierStatus="ok",enchantId=0,randomSuffixId=0,equippable=true,name="Fixture off-hand"}}
+hovered="item:274998::::::::48::::0"
+UnitLevel=function() return 48 end
+GetInventoryItemLink=function(_,slot) return slot==16 and staff or nil end
+GetInventoryItemID=function(_,slot) return slot==16 and staff and 1664 or nil end
+GetItemInfo=function() return "Fixture weapon",nil,nil,45,40,nil,nil,nil,"INVTYPE_WEAPONMAINHAND" end
+IsPlayerSpell=function(spell) return spell==1180 end
+ns.PreviewTooltip.refresh(snapshot)
+cleared();lines={};callback(GameTooltip)
+assert(lines["Main hand"] and lines["With Fixture off-hand (off hand)"] and lines["Spell power"]=="+46")
+drain()
+assert(lines["Main hand | Frostbolt + Fire Blast"] and lines["With Fixture off-hand (off hand) | Frostbolt + Fire Blast"])
+GetSpellCritChanceFromStat=nil
+staff=nil
+cleared();lines={};callback(GameTooltip)
+assert(not next(lines),"weapon tooltip must suppress stale equipped input")
 print("automatic catalog tooltip tests passed")
 end
 

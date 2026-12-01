@@ -10,7 +10,7 @@ from scripts.generate_talent_data import CLASSES, REVISION, ROOT, render as rend
 
 ITEM_BLOB = "f9ed5ac208fd4563b9eafeb02cc8eb239015e293"
 STATIC_SLOTS = {1: 1, 2: 2, 3: 3, 4: 15, 5: 5, 6: 9, 7: 10, 8: 6, 9: 7, 10: 8}
-STATIC_STATS = {"2", "3", "4", "5", "13", "17", "18", "27"}
+STATIC_STATS = {"0", "1", "2", "3", "4", "5", "13", "17", "18", "27"}
 
 
 def static_equipment(rows):
@@ -22,8 +22,12 @@ def static_equipment(rows):
             continue
         item_type = row.get("type")
         slot = STATIC_SLOTS.get(item_type)
+        weapon = item_type == 13 and row.get("weaponType") in {1, 2, 3, 4, 6, 8, 9} and row.get("handType") in {1, 2, 3, 4}
+        shield = item_type == 13 and row.get("weaponType") in {5, 7} and row.get("handType") == 3
+        if weapon or shield:
+            slot = 17 if row["handType"] == 3 else 16
         scaling = row["scalingOptions"]
-        if (slot is None or row.get("armorType") != (None if item_type == 2 else 1)
+        if (slot is None or not (weapon or shield) and row.get("armorType") != (None if item_type == 2 else 1)
                 or set(scaling) != {"0"} or "reqLvl" not in row
                 or any(row.get(field) for field in ("randomSuffixOptions", "classAllowlist", "unique",
                        "factionRestriction", "limitCategory", "requiredProfession", "qualityModifier",
@@ -31,8 +35,14 @@ def static_equipment(rows):
             continue
         base = scaling["0"]
         stats = base.get("stats", {})
-        if set(base) <= {"ilvl", "randPropPoints", "stats"} and set(stats) <= STATIC_STATS:
-            static[item_id] = {"requiredLevel": row["reqLvl"], "itemLevel": base["ilvl"], "slot": slot, "stats": stats}
+        fields = {"ilvl", "randPropPoints", "stats"}
+        if weapon or shield:
+            fields |= {"weaponDamageMin", "weaponDamageMax", "unroundedDps"}
+        if set(base) <= fields and set(stats) <= STATIC_STATS:
+            record = {"requiredLevel": row["reqLvl"], "itemLevel": base["ilvl"], "slot": slot, "stats": stats}
+            if weapon or shield:
+                record.update(weaponType=row["weaponType"], handType=row["handType"])
+            static[item_id] = record
     return static, special
 
 

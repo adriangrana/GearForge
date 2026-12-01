@@ -127,7 +127,7 @@ while not paired:step(25) do end
 assert(paired:result().metrics.dps.deltaCI95.low>0)
 assert(ns.FrostReference.buildLeveling(frost).actions[1].min==measured.actions[1].min)
 local noProjection,why=ns.FrostReference.buildLeveling(frost,{intellect=1})
-assert(not noProjection and why=="unsupported_stat_projection")
+assert(not noProjection and why=="intellect_mana_curve_unverified")
 frost.spellbook.schools["3"]={power=0,critPct=1}
 frost.spellbook.entries[3]={id=10197,passive=false,castTimeMs=0,costStatus="captured",costs={{type=0,cost=310}}}
 local oldMana=frost.spellbook.resources["0"].maximum

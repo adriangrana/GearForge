@@ -9,20 +9,24 @@ local function off(loc,dual)
     return loc=="INVTYPE_HOLDABLE" or loc=="INVTYPE_SHIELD" or
         (dual==true and (loc=="INVTYPE_WEAPONOFFHAND" or loc=="INVTYPE_WEAPON"))
 end
-function M.cases(candidate,equipped,bags,dual,level)
+function M.cases(candidate,equipped,bags,dual,level,allPairs)
     local cases=ns.DirectPreview.replacements(candidate.loc,equipped,dual)
-    if not equipped[16] or equipped[16].loc~="INVTYPE_2HWEAPON" then return cases end
+    if not allPairs and equipped[16] and equipped[16].loc~="INVTYPE_2HWEAPON" then return cases end
     -- Pair a hovered one-hand item with an actual complementary bag instance.
     -- Do not assume the same item link represents two distinct physical items.
     local seen={}
     for _,i in ipairs(bags or {}) do
         if i.equippable==true and i.modifierStatus=="ok" and i.itemString and i.itemString~=candidate.link and
             finite(i.minLevel) and i.minLevel<=level and not (i.classId==2 and i.subclassId==20) and not seen[i.itemString] then
-            local compatible=(main(candidate.loc) and off(i.equipLoc,dual)) or
-                (off(candidate.loc,dual) and main(i.equipLoc))
-            if compatible then
+            local candidateMain=main(candidate.loc) and off(i.equipLoc,dual)
+            local candidateOff=off(candidate.loc,dual) and main(i.equipLoc)
+            if candidateMain or candidateOff then
                 seen[i.itemString]=true
-                cases[#cases+1]={label="pair",slots={16,17},partner={link=i.itemString,name=i.name,loc=i.equipLoc}}
+                local partner={link=i.itemString,name=i.name,loc=i.equipLoc,bag=i.bag,slot=i.slot}
+                if candidateMain then cases[#cases+1]={label="pair",slots={16,17},partner=partner,partnerSlot=17} end
+                if candidateOff and (allPairs or not candidateMain) then
+                    cases[#cases+1]={label="pair",slots={16,17},partner=partner,partnerSlot=16}
+                end
             end
         end
     end

@@ -1,5 +1,11 @@
 # Progress
 
+## Leveling Equipment (0.1.22-experimental)
+
+In Forever 0.1.21, the Shadowlight Athame showed the generic unavailable message. Its pinned record was excluded by the cloth/neck-only generator. The revised generator imports checked static hand items generally; the automatic tooltip resolves the hovered item alone and with compatible bag partners, checks both equipped slots and reports specific rejection reasons. The four displayed options can reuse the cooperative paired runner where their partial Mage profile and projected inputs qualify.
+
+Primary-stat estimates now expose base dependencies for all nine classes, the pinned Human spirit and Gnome mana modifiers, and the client's character-specific intellect-to-crit conversion when available. They are not a full reconstruction of effective stats, an equip action, or a full DPS recommendation.
+
 ## Automatic Partial Performance (0.1.21-experimental)
 
 Forever integration report: the level-48 Scourge Mage completed the partial Frostbolt trial with no talent blockers and six casts in 15 seconds. This verifies client integration and observed cast count, not damage accuracy. The diagnostic window is unchanged in this release.

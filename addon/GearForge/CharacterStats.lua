@@ -62,20 +62,68 @@ function M.observe(snapshot)
     return observed
 end
 
-function M.projectObserved(snapshot,delta)
+local primary={"strength","agility","stamina","intellect","spirit"}
+local strengthAP={WARRIOR=2,PALADIN=2,HUNTER=1,ROGUE=1,PRIEST=1,SHAMAN=2,MAGE=1,WARLOCK=1,DRUID=2}
+local usesMana={PALADIN=true,HUNTER=true,PRIEST=true,SHAMAN=true,MAGE=true,WARLOCK=true,DRUID=true}
+local gnomeMana={PRIEST=true,MAGE=true,WARLOCK=true}
+
+function M.primaryDelta(stats,delta,intellectCrit)
+    local strengthRatio=strengthAP[stats.class]
+    if not strengthRatio then return nil,"unsupported_stat_projection" end
+    local result={}
+    for _,key in ipairs(primary) do result[key]=delta[key] or 0 end
+    if stats.race=="Human" then result.spirit=result.spirit*1.1 end
+    result.health=result.stamina*10
+    result.armor=result.agility*2
+    local agile=stats.class=="ROGUE" or stats.class=="HUNTER"
+    result.attackPower=result.strength*strengthRatio+(agile and result.agility or 0)
+    result.rangedAttackPower=stats.class=="HUNTER" and result.agility*2 or 0
+    if usesMana[stats.class] then
+        if result.intellect~=0 then
+            local attribute=stats.attributes[4]
+            local current=attribute and attribute.effective
+            if not current or math.min(current,current+result.intellect)<20 then return nil,"intellect_mana_curve_unverified" end
+            result.mana=result.intellect*15*(stats.race=="Gnome" and gnomeMana[stats.class] and 1.05 or 1)
+            result.spellCritPct=ns.SwapModel.intellectCrit(current,result.intellect,intellectCrit)
+        end
+        result.idleManaPerSecond=result.spirit/8
+    end
+    return result
+end
+
+function M.projectObserved(snapshot,delta,intellectCrit)
     local stats,reason=M.observe(snapshot)
     if not stats then return nil,reason end
-    local supported={spellPower=true,hitRating=true,critRating=true,armor=true,stamina=true,healingPower=true}
+    local supported={spellPower=true,hitRating=true,critRating=true,armor=true,healingPower=true,
+        strength=true,agility=true,stamina=true,intellect=true,spirit=true}
     for key,value in pairs(delta) do
         if not number(value) or (value~=0 and not supported[key]) then return nil,"unsupported_stat_projection" end
     end
+    local derived,why=M.primaryDelta(stats,delta,intellectCrit)
+    if not derived then return nil,why end
+    if derived.mana and (not derived.spellCritPct or not stats.resources["0"] or not stats.resources["0"].maximum) then
+        return nil,"missing_intellect_projection"
+    end
+    if derived.idleManaPerSecond and derived.idleManaPerSecond~=0 then
+        if stats.castingManaPerSecond~=0 then return nil,"casting_regen_projection_unverified" end
+        if not stats.idleManaPerSecond then return nil,"missing_projection_inputs" end
+        stats.idleManaPerSecond=stats.idleManaPerSecond+derived.idleManaPerSecond
+    end
+    if derived.mana then stats.resources["0"].maximum=stats.resources["0"].maximum+derived.mana end
+    if stats.health then stats.health=stats.health+derived.health end
+    if stats.attackPower then stats.attackPower=stats.attackPower+derived.attackPower end
+    for index,key in ipairs(primary) do
+        local row=stats.attributes[index]
+        if row and row.effective then row.effective=row.effective+derived[key] end
+    end
+    stats.derivedDelta=derived
     local hit=ns.RatingModel.delta("hit",{},{ITEM_MOD_HIT_RATING_SHORT=delta.hitRating},stats.level)
     local crit=ns.RatingModel.delta("crit",{},{ITEM_MOD_CRIT_RATING_SHORT=delta.critRating},stats.level)
     if not stats.hasObservedSpellHit or not hit or not crit then return nil,"missing_projection_inputs" end
     stats.spellHitPct=stats.spellHitPct+hit
     for _,school in pairs(stats.schools) do
         if school.power then school.power=school.power+(delta.spellPower or 0) end
-        if school.critPct then school.critPct=school.critPct+crit end
+        if school.critPct then school.critPct=school.critPct+crit+(derived.spellCritPct or 0) end
     end
     return stats
 end

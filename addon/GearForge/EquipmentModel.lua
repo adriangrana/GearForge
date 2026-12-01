@@ -2,7 +2,7 @@ local _,ns=...
 local M={}
 ns.EquipmentModel=M
 
-local statNames={["2"]="stamina",["3"]="intellect",["4"]="healingPower",["5"]="spellPower",["13"]="spirit",
+local statNames={["0"]="strength",["1"]="agility",["2"]="stamina",["3"]="intellect",["4"]="healingPower",["5"]="spellPower",["13"]="spirit",
     ["17"]="hitRating",["18"]="critRating",["27"]="armor"}
 local function integer(value,minimum,maximum)
     return type(value)=="number" and value>=minimum and value<=maximum and value%1==0
@@ -77,6 +77,90 @@ function M.hoverDelta(snapshot,itemString,itemLevel)
     for key,value in pairs(candidate.stats) do delta[key]=value end
     for key,value in pairs(previous and previous.stats or {}) do delta[key]=(delta[key] or 0)-value end
     return {slot=catalog.slot,delta=delta,replaced=previous and previous.itemString,status="static_catalog_delta"}
+end
+
+local handLocs={"INVTYPE_WEAPONMAINHAND","INVTYPE_WEAPON","INVTYPE_WEAPONOFFHAND","INVTYPE_2HWEAPON"}
+local proficiency={[1]={196,197},[2]={1180,1180},[3]={15590,15590},[4]={198,199},
+    [6]={200,200},[7]={9116,9116},[8]={227,227},[9]={201,202}}
+local function weaponLoc(row)
+    if row.weaponType==5 then return "INVTYPE_HOLDABLE" end
+    if row.weaponType==7 then return "INVTYPE_SHIELD" end
+    return handLocs[row.handType]
+end
+
+function M.weaponSwaps(snapshot,itemString,itemLevel,loc,dual,knows)
+    local character=snapshot and snapshot.character
+    if not character or not integer(character.level,1,60) or type(snapshot.equipped)~="table"
+        or (snapshot.warnings~=nil and (type(snapshot.warnings)~="table" or next(snapshot.warnings))) then
+        return nil,"incomplete_equipment_capture"
+    end
+    local level=character.level
+    local function getRow(link)
+        return lookup(type(link)=="string" and tonumber(link:match("^item:(%d+):")))
+    end
+    local candidate,reason=getRow(itemString)
+    if not candidate then return nil,reason end
+    if not candidate.weaponType or weaponLoc(candidate)~=loc then return nil,"weapon_slot_mismatch" end
+    local id=tonumber(itemString:match("^item:(%d+):"))
+    local added
+    added,reason=resolve({id=id,itemString=itemString,itemLevel=itemLevel,modifierStatus="ok",enchantId=0,
+        randomSuffixId=0},candidate.slot,level)
+    if not added then return nil,reason end
+    local equipped,stats,expected,learned={},{},{},{}
+    local function skill(row)
+        local spells=proficiency[row.weaponType]
+        return spells and spells[row.handType==4 and 2 or 1]
+    end
+    for _,item in pairs(snapshot.equipped) do
+        if item.slot==16 or item.slot==17 then
+            if equipped[item.slot] or item.location~="equipped" then return nil,"invalid_equipped_slot" end
+            local row,why=getRow(item.itemString)
+            if not row then return nil,why end
+            if not row.weaponType or weaponLoc(row)~=item.equipLoc then return nil,"weapon_slot_mismatch" end
+            local entry
+            entry,why=resolve(item,row.slot,level)
+            if not entry then return nil,why end
+            equipped[item.slot]={loc=item.equipLoc,link=item.itemString}
+            expected[item.slot]=item.itemString
+            stats[item.itemString]=entry.stats
+            local spell=skill(row)
+            if spell then learned[spell]=true end
+        end
+    end
+    local function usable(row)
+        local spell=skill(row)
+        return row.weaponType==5 or (spell and (learned[spell] or type(knows)=="function" and knows(spell)==true))
+    end
+    if not usable(candidate) then return nil,"weapon_proficiency_unverified" end
+    local bags={}
+    for _,item in ipairs(snapshot.bags or {}) do
+        local row=getRow(item.itemString)
+        if item.location=="bag" and item.equippable==true and row and row.weaponType and weaponLoc(row)==item.equipLoc
+            and usable(row) then
+            local entry=resolve(item,row.slot,level)
+            if entry then
+                bags[#bags+1]=item
+                stats[item.itemString]=entry.stats
+            end
+        end
+    end
+    local cases=ns.SwapModel.cases({loc=loc,link=itemString},equipped,bags,dual,level,true)
+    local results={}
+    for _,case in ipairs(cases) do
+        local same=false
+        for _,slot in ipairs(case.slots) do if expected[slot]==itemString then same=true end end
+        if not same then
+            local delta={}
+            for _,key in pairs(statNames) do
+                delta[key]=ns.SwapModel.delta(case,equipped,added.stats,function(link) return stats[link] end,
+                    function(values) return values and (values[key] or 0) end)
+            end
+            results[#results+1]={slots=case.slots,expected=expected,delta=delta,partner=case.partner,
+                partnerSlot=case.partnerSlot,label=case.label}
+        end
+    end
+    if #cases==0 then return nil,"weapon_requires_compatible_main_hand" end
+    return results
 end
 
 function M.resolvePair(snapshot,bag,slot)

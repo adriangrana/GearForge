@@ -16,6 +16,10 @@ assert(m.delta(cases[1],equipped,new,function(k) return stats[k] end,m.intellect
 assert(m.delta(cases[2],equipped,new,function(k) return stats[k] end,m.intellect)==-1)
 local reversed=m.cases({link="orb",loc="INVTYPE_HOLDABLE"},equipped,bags,false,46)
 assert(#reversed==1 and reversed[1].partner.link=="dagger")
+assert(#m.cases({link="orb",loc="INVTYPE_HOLDABLE"},{},bags,false,46)==1)
+local oneHand={[16]={loc="INVTYPE_WEAPONMAINHAND",link="old"}}
+local dual=m.cases({link="new",loc="INVTYPE_WEAPON"},oneHand,{bag("other","INVTYPE_WEAPON",1)},true,46,true)
+assert(#dual==4 and dual[3].partnerSlot==17 and dual[4].partnerSlot==16)
 assert(m.delta(cases[2],equipped,new,function() return nil end,m.intellect)==nil)
 local function convert(stat,value) assert(stat==4);return value*.0002 end
 assert(math.abs(m.intellectCrit(167,10,convert)-.2)<1e-8)
