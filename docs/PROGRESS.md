@@ -1,5 +1,11 @@
 # Progress
 
+## Hybrid Equipment Resolution (0.1.24-experimental)
+
+Capture and item hover query the full instance link through modern or legacy client APIs. The pinned WoWSims index remains the source for known effects and the conservative static simulation path. An uncatalogued, crafted, enchanted or variant item with readable client stats can show a hypothetical attribute delta, including jewelry slots and compatible hand combinations. Client and catalog stats are never added together. Effects, legality and simulation coverage are separate from stat availability.
+
+`/gearforge diagnose` scans all equipped and bag positions out of combat without writing SavedVariables. It reports API availability and actual response source, full item payload, enchant and suffix fields, catalog/effect evidence and blockers. For modified links, it can also identify which raw attributes differ from a base API query. Equal responses do not prove modifier coverage. Live validation in Forever is pending.
+
 ## Complete Equipment Index (0.1.23-experimental)
 
 The [generated coverage report](EQUIPMENT_CATALOG_COVERAGE.md) accounts for all 7,423 pinned item IDs, independently of equip requirements and effect implementation. Jademoon Orb was excluded because its source record omits the required character level. Static records with the same omission can now use a verified client requirement; absent or excessive levels still block. Unsupported effects and restrictions do not erase item identity.

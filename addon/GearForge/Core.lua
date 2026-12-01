@@ -51,44 +51,22 @@ local function observed(warnings,label,fn,...)
     end
     warnings[#warnings+1]=label
 end
-local function item(link, id, location, slot, bag, count)
+local function item(link, id, location, slot, bag, count, diagnose)
     if not readable(link) or not readable(id) then return nil end
-    if not id and type(link) == "string" then id = tonumber(link:match("item:(%d+)")) end
+    local model=ns.EquipmentModel
+    local identity=model.itemIdentity(link)
+    id=id or (identity and identity.id)
     if not id or id == 0 then return nil end
-    local result = { id=id, location=location, slot=slot, bag=bag, count=count }
-    -- Never rely on copying rendered hyperlinks out of a WoW EditBox.
-    local payload = type(link) == "string" and link:match("item:[%-%d:]+")
-    if payload then
-        result.itemString = payload
-        local fields = {}
-        for field in (payload .. ":"):gmatch("(.-):") do fields[#fields+1] = field end
-        result.enchantId = tonumber(fields[3]) or 0
-        result.randomSuffixId = tonumber(fields[8]) or 0
-        result.modifierStatus = "ok"
-    else
-        result.modifierStatus = "unavailable"
-    end
-    local source = payload or link or id
-    local infoFn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-    if type(infoFn) == "function" then
-        local ok, name, _, quality, ilvl, minLevel, _, _, _, equipLoc, icon, _, classID, subclassID = pcall(infoFn, source)
-        if ok and name then
-            result.name, result.quality, result.itemLevel, result.minLevel = name, quality, ilvl, minLevel
-            result.equipLoc, result.classId, result.subclassId, result.icon = equipLoc, classID, subclassID, icon
-        end
+    local result,issue,evidence
+    if identity and identity.id==id then result,issue,evidence=model.readClient(link)
+    else identity,issue=nil,identity and "invalid_item_payload" or "missing_item_payload" end
+    result=result or identity or {id=id,modifierStatus="unavailable"}
+    result.location,result.slot,result.bag,result.count=location,slot,bag,count
+    if diagnose then
+        result.clientEvidence,result.clientIssue=evidence,issue
+        if identity then result.clientEffectHint=model.effectHint(link) end
     end
     if not result.name and type(link) == "string" then result.name = link:match("%[(.-)%]") end
-    local equipFn = (C_Item and C_Item.IsEquippableItem) or IsEquippableItem
-    local equippable = safe(equipFn, source)
-    if type(equippable) == "boolean" then result.equippable = equippable end
-    local statsFn = (C_Item and C_Item.GetItemStats) or GetItemStats
-    local stats = safe(statsFn, source)
-    if type(stats) == "table" then
-        result.stats = {}
-        for key, value in pairs(stats) do
-            if type(key) == "string" and type(value) == "number" and readable(value) then result.stats[key] = value end
-        end
-    end
     return result
 end
 local function captureTalents()
@@ -118,18 +96,15 @@ local function captureTalents()
     end
     return result, "ok"
 end
-function GF.capture()
+local function scanEquipment(diagnose)
     local equipped, bags = array(), array()
     local warnings = array()
-    local _, class = UnitClass("player")
-    local _, race = UnitRace("player")
-    local version, build, _, interface = GetBuildInfo()
     for slot=1,19 do
         local label="inventory_unavailable:"..slot
         local id = observed(warnings,label,GetInventoryItemID, "player", slot)
         local link = observed(warnings,label,GetInventoryItemLink, "player", slot)
-        local entry = item(link,id,"equipped",slot)
-        if entry and (not entry.itemString or not entry.equipLoc or not entry.stats) then
+        local entry = item(link,id,"equipped",slot,nil,nil,diagnose)
+        if entry and (not entry.itemString or not entry.equipLoc or entry.equipLoc=="" or not entry.stats) then
             warnings[#warnings+1]="item_unavailable:equipped:"..slot
         end
         if entry then equipped[#equipped+1] = entry end
@@ -143,7 +118,7 @@ function GF.capture()
                 local info = observed(warnings,"container_slot_unavailable:"..bag..":"..slot,
                     C_Container.GetContainerItemInfo, bag, slot)
                 if info then
-                    local entry = item(info.hyperlink,info.itemID,"bag",slot,bag,info.stackCount)
+                    local entry = item(info.hyperlink,info.itemID,"bag",slot,bag,info.stackCount,diagnose)
                     if not entry or not entry.itemString then
                         warnings[#warnings+1]="item_unavailable:bag:"..bag..":"..slot
                     end
@@ -154,6 +129,13 @@ function GF.capture()
     else
         warnings[#warnings+1] = "container_api_unavailable"
     end
+    return equipped,bags,warnings
+end
+function GF.capture()
+    local _, class = UnitClass("player")
+    local _, race = UnitRace("player")
+    local version, build, _, interface = GetBuildInfo()
+    local equipped,bags,warnings=scanEquipment()
     local talents, talentStatus, talentReason = captureTalents()
     local snapshot = {
         schemaVersion=2, addonVersion=ns.version, capturedAt=time(),
@@ -181,6 +163,7 @@ local function refresh(quiet)
     end
     if not snapshot then
         ns.PreviewTooltip.invalidate()
+        if ns.PreviewTooltip.install then ns.PreviewTooltip.install() end
         if not quiet then print("GearForge: capture not saved (" .. tostring(encoded) .. "); previous data preserved.") end
         return nil
     end
@@ -189,8 +172,16 @@ local function refresh(quiet)
     return snapshot, encoded
 end
 local function show(mode)
-    local snapshot, encoded = refresh()
-    if not snapshot then return end
+    local snapshot,encoded,report,status
+    if mode=="diagnose" then
+        if not inWorld then print("GearForge: wait until fully logged in.");return end
+        local equipped,bags,warnings=scanEquipment(true)
+        report=ns.EquipmentModel.diagnose(equipped,bags,warnings,safe(UnitLevel,"player"))
+        status=string.format("Inventory diagnostics | Equipped: %d | Bags: %d | Scan warnings: %d",#equipped,#bags,#warnings)
+    else
+        snapshot,encoded=refresh()
+        if not snapshot then return end
+    end
     if mode == "gear" or mode == "lab" then
         ns.GearWindow.show(snapshot,function() show(mode) end,mode=="lab")
         return
@@ -230,10 +221,15 @@ local function show(mode)
         GF.panel, GF.edit, GF.status, GF.hint = p,edit,status,hint
         table.insert(UISpecialFrames,"GearForgeExportFrame")
     end
-    GF.status:SetText(string.format("%s %s | Level %d | Equipped: %d | Bags: %d | Talents: %s",
+    GF.status:SetText(status or string.format("%s %s | Level %d | Equipped: %d | Bags: %d | Talents: %s",
         snapshot.character.race or "",snapshot.character.class or "",snapshot.character.level,#snapshot.equipped,#snapshot.bags,snapshot.talentStatus))
     GF.panel:Show()
-    if mode == "model" then
+    if mode == "diagnose" then
+        GF.hint:SetText("Read-only inventory scan | No DPS certification")
+        GF.edit:SetText(report)
+        GF.edit:ClearFocus()
+        GF.edit:SetCursorPosition(0)
+    elseif mode == "model" then
         GF.hint:SetText("/gearforge | Raw direct component, not combat DPS")
         GF.edit:SetText(ns.SpellModel.format(snapshot))
         GF.edit:ClearFocus()
@@ -330,6 +326,7 @@ SlashCmdList.GEARFORGE = function(msg)
         local s = refresh()
         if s then print("GearForge: "..ns.PreviewTooltip.status()) end
         if s then print("GearForge: " .. #s.equipped .. " equipped, " .. #s.bags .. " bag entries; talents: " .. s.talentStatus .. " (" .. #s.talents .. " entries)" .. (s.talentReason and "; " .. s.talentReason or "")) end
+    elseif msg == "diagnose" then show("diagnose")
     elseif msg == "model" then show("model")
     elseif msg == "leveling" then show("leveling")
     elseif msg == "lab" then show("lab")

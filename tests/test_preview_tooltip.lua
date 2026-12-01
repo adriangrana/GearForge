@@ -29,7 +29,7 @@ assert(lines["Spell power"]=="+25" and lines["Hit rating"]=="-10")
 equipped=nil
 lines={}
 callback(GameTooltip)
-assert(not next(lines))
+assert(lines["Equipment changed; wait for the capture to refresh."] and not lines["Spell power"])
 hovered="item:18820::::::::60::::0"
 lines={}
 callback(GameTooltip)
@@ -37,7 +37,18 @@ assert(lines["Unsupported item or set effect."] and not lines["Spell power"])
 assert(lines["GearForge | Catalog item recognized"])
 hovered="item:99999999::::::::60::::0"
 lines={};callback(GameTooltip)
-assert(lines["Item ID absent from the pinned catalog."] and not lines["GearForge | Catalog item recognized"])
+assert(lines["Item effects unverified."] and not lines["GearForge | Catalog item recognized"])
+equipped=captured
+hovered="|cff00ff00|Hitem:99999999:7:::::42::60::::2:11:12|h[Client fixture]|h|r"
+GetItemStats=function(link)
+    if link==hovered then return {ITEM_MOD_INTELLECT_SHORT=9} end
+    if link==equipped then return {ITEM_MOD_INTELLECT_SHORT=2} end
+end
+lines={};callback(GameTooltip)
+assert(lines["GearForge | Client-observed stats"] and lines["Intellect"]=="+7")
+assert(lines["No DPS: Item effects unverified."] and not lines["DPS delta (95% CI)"])
+equipped=nil
+GetItemStats=nil
 hovered="item:23125::::::::60::::0"
 GetItemInfo=function() return "Test item",nil,nil,60,55,nil,nil,nil,"INVTYPE_NECK" end
 ns.simulations=ns.SimulationRunner.new({clock=function() return 0 end})
@@ -61,6 +72,13 @@ assert(lines["Frostbolt (DPS)"] and lines["Fire Blast (DPS)"] and lines["Simulat
 assert(lines["Frostbolt (damage)"] and lines["Fire Blast (damage)"])
 cleared();lines={};callback(GameTooltip)
 assert(lines["DPS delta (95% CI)"],"repeated hover must use the finished result")
+snapshot.equipped={{id=99999999,itemString="item:99999999::::::::60::::0",slot=3,location="equipped"}}
+ns.PreviewTooltip.refresh(snapshot)
+cleared();lines={};callback(GameTooltip);drain()
+assert(lines["Spell power"]=="+22" and lines["No DPS: unverified equipped item (slot 3)"])
+assert(not lines["DPS delta (95% CI)"])
+snapshot.equipped={}
+ns.PreviewTooltip.refresh(snapshot)
 cleared();lines={}
 hovered="item:18814::::::::60::::0"
 GetItemInfo=function() return "Test item",nil,nil,78,60,nil,nil,nil,"INVTYPE_NECK" end
@@ -75,6 +93,11 @@ assert(lines["Mana"]=="+105.00" and lines["Spell crit (pp)"]=="+0.12" and lines[
 GetSpellCritChanceFromStat=nil
 local staff="item:1664::::::::48::::0"
 local secondary="item:7685::::::::48::::0"
+C_Container={GetContainerItemInfo=function(bag,slot)
+    for _,entry in ipairs(snapshot.bags or {}) do
+        if entry.bag==bag and entry.slot==slot then return {hyperlink=entry.itemString,itemID=entry.id} end
+    end
+end}
 snapshot.character.level=48
 snapshot.spellbook.entries[1].id=10179
 snapshot.spellbook.entries[2].id=10197
@@ -97,7 +120,8 @@ assert(lines["Main hand | Frostbolt + Fire Blast"] and lines["With Fixture off-h
 GetSpellCritChanceFromStat=nil
 staff=nil
 cleared();lines={};callback(GameTooltip)
-assert(not next(lines),"weapon tooltip must suppress stale equipped input")
+assert(lines["Equipment changed; wait for the capture to refresh."] and not lines["Spell power"],
+    "weapon tooltip must suppress stale equipped input")
 staff="item:1664::::::::48::::0"
 snapshot.bags={{id=274998,itemString=hovered,equipLoc="INVTYPE_WEAPONMAINHAND",slot=1,bag=0,location="bag",
     itemLevel=45,minLevel=40,modifierStatus="ok",enchantId=0,randomSuffixId=0,equippable=true,name="Fixture main hand"}}

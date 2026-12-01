@@ -1,5 +1,11 @@
 # Validation Report
 
+## Hybrid Equipment Resolution
+
+- `python -B scripts/test_lua.py`: 28 scripts passed on Lua 5.1. The new synthetic fixtures cover modern/legacy lookup, a full crafted-style link with an enchant, suffix and variant fields, missing vs empty stats, client/catalog disagreement, typed effects, ring slots, and a bag hand partner. Tooltip tests verify numeric fallback, stale/canceled results and the unchanged-equipment effect gate. The slash command reports repeated links at distinct positions without replacing SavedVariables.
+- `GEARFORGE_WOWSIMCLI="$PWD/.gearforge/wowsim-cli/wowsimcli.exe" python -B -m unittest discover -s tests`: 47 passed with no skips. `python -B scripts/package.py`, `python -B -m zipfile -t dist/GearForge-0.1.24-experimental.zip`, and `git diff --check` passed. No generated data changed.
+- Forever API behavior, per-modifier attribution, addon rendering in the live client and damage accuracy remain unverified. These mocks establish integration behavior only.
+
 ## Complete Equipment Index
 
 `python -B scripts/test_lua.py` passed 27 scripts, including a walk of all 7,423 indexed IDs and the mocked Jademoon Orb hover with a usable, missing and excessive required level. `python -B -m unittest discover -s tests` passed 47 tests with `GEARFORGE_WOWSIMCLI` configured. The pinned generator's `--check` reproduced the mechanics, catalog and [coverage report](EQUIPMENT_CATALOG_COVERAGE.md). `python -B scripts/package.py` and `python -B -m zipfile -t dist/GearForge-0.1.23-experimental.zip` passed; the archive includes the generated catalog. The corrected hover has not been retested in Forever.

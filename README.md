@@ -2,7 +2,7 @@
 
 Gear optimization and combat simulation for World of Warcraft: Forever.
 
-**0.1.18-alpha — partial native benchmark, not yet a complete Top Gear simulator.** Target client interface 16001. Real client testing pending.
+**0.1.24-experimental: hybrid item stat comparisons, not a complete Top Gear simulator.** Target client interface 16001. Live verification of this release is pending.
 
 Current engineering status: [progress](docs/PROGRESS.md), [implementation plan](docs/IMPLEMENTATION_PLAN.md), [coverage](docs/COVERAGE_MATRIX.md), [validation](docs/VALIDATION_REPORT.md), [limitations](docs/KNOWN_LIMITATIONS.md). Sections below retain historical milestone notes.
 
@@ -11,6 +11,8 @@ Current engineering status: [progress](docs/PROGRESS.md), [implementation plan](
 Use the development ZIP produced by `python scripts/package.py`, or clone the repository and copy `addon/GearForge` to the client's `Interface/AddOns/` directory. Restart WoW, enable GearForge and log in. The partial diagnostic is off for new settings; activate it with `/gearforge preview auto` or the native toggle. Existing explicit preferences are preserved. `/gearforge` opens the native equipment window; `/gearforge export` opens JSON, and `/gearforge status` reports capture/profile status. This alpha is not certified for publication.
 
 The addon captures equipped item IDs, plain item strings, enchant IDs, random suffix IDs, item metadata and available item stats, backpack and equipped bag entries, character level/class/race, build, and active trait definition IDs/ranks. Captures are refreshed on login, bag/equipment/talent changes and level changes. `/reload` or logout flushes the per-character SavedVariables file to disk (normally under WTF/Account/.../realm/character/SavedVariables/GearForge.lua). Capture is read-only and nothing is transmitted. The export includes character name and realm: redact if sharing publicly.
+
+Use `/gearforge diagnose` out of combat for a fresh read-only report of equipped and bag items. It reports client API responses, exact instance payloads and coverage blockers without writing a snapshot. Client-observed tooltip deltas can include items outside the pinned catalog; they are not equip-legality checks or DPS estimates.
 
 ## Local simulator experiment
 

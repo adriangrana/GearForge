@@ -6,6 +6,8 @@ Keep client-effective stats separate from base stats and alternate equipment pro
 
 Acceptance: automatic, standalone, mechanically justified gear comparisons. No synthetic output may be presented as player performance. Final acceptance is not yet met.
 
+The hybrid resolver now separates observed instance stats, pinned evidence and simulation eligibility. The next equipment gate is live full-link/base API verification via `/gearforge diagnose`, followed by individually sourced modifier and effect handlers; an empty or unchanged client response is not a pass.
+
 | Block | Work / Dependencies | State |
 | --- | --- | --- |
 | M0 | Audit all tracked sources, baseline Python/Lua, capture and math regressions, reproducible CI | Local audit/fixes complete; live API verification remains |

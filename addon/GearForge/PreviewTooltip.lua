@@ -10,6 +10,7 @@ local function safe(fn,...)
     if ok then return a,b,c,d,e,f,g,h,i end
 end
 local function payload(v)
+    if ns.EquipmentModel then return (ns.EquipmentModel.itemPayload(v)) end
     if type(v)~="string" or (issecretvalue and issecretvalue(v)) then return nil end
     return v:match("item:[%-%d:]+")
 end
@@ -99,7 +100,15 @@ local function slotMatches(slot,replaced)
     if current then return number(currentId)==tonumber(current:match("^item:(%d+)")) end
     return currentId==nil or number(currentId)==0
 end
+local function partnerLink(partner)
+    local info=safe(C_Container and C_Container.GetContainerItemInfo,partner.bag,partner.slot)
+    if type(info)~="table" or (issecretvalue and issecretvalue(info)) then return end
+    if payload(info.hyperlink)==partner.link and number(info.itemID)==tonumber(partner.link:match("^item:(%d+)")) then
+        return info.hyperlink
+    end
+end
 local function currentMatches(result)
+    if result.partner and not partnerLink(result.partner) then return false end
     if result.expected then return slotMatches(16,result.expected[16]) and slotMatches(17,result.expected[17]) end
     return slotMatches(result.slot,result.replaced)
 end
@@ -112,8 +121,25 @@ local projectionReasons={
     casting_regen_projection_unverified={"Regeneracion durante lanzamiento no proyectable.","Casting mana regeneration cannot be projected."},
     missing_projection_inputs={"Faltan estadisticas observadas para la proyeccion.","Observed stats required for projection are missing."},
 }
+local function effectBlock(item)
+    return ns.EquipmentModel.performanceBlock(ns.EquipmentModel.inspect(item,M.snapshot.character.level,
+        ns.EquipmentModel.effectHint(item.itemString)))
+end
 local function appendPerformance(tooltip,item,catalog,summary)
     if not M.hoverLifecycle or not ns.simulations or not ns.FrostReference then return end
+    for _,entry in ipairs(M.snapshot.equipped) do
+        local block=effectBlock(entry)
+        if block then
+            tooltip:AddLine(tr("Sin DPS: pieza equipada sin verificar (ranura ","No DPS: unverified equipped item (slot ")..entry.slot..")",1,.93,.75,true)
+            tooltip:Show()
+            return
+        end
+    end
+    if catalog.partner and ns.EquipmentModel.effectHint(catalog.partner.link)=="detected" then
+        tooltip:AddLine(tr("Sin DPS: efecto en el objeto de bolsa.","No DPS: effect on bag partner."),1,.93,.75,true)
+        tooltip:Show()
+        return
+    end
     local baseline,alternative=ns.FrostReference.buildLevelingPair(M.snapshot,catalog.delta,clientIntellectCrit)
     if not baseline then
         local label=projectionReasons[alternative]
@@ -182,13 +208,33 @@ local equipmentReasons={
     weapon_slot_mismatch={"Tipo de mano distinto del catalogo.","Hand type differs from the catalog."},
     weapon_proficiency_unverified={"Competencia con el arma no confirmada.","Weapon proficiency could not be verified."},
     weapon_requires_compatible_main_hand={"Falta un arma principal compatible.","A compatible main-hand weapon is required."},
+    client_item_info_unavailable={"Datos del objeto no disponibles; vuelve a abrir el tooltip.","Item data unavailable; reopen the tooltip to retry."},
+    client_item_stats_unavailable={"La API no devolvio atributos de esta instancia.","The API did not return stats for this instance."},
+    client_item_stats_invalid={"Atributos de la API incoherentes.","Inconsistent client stats."},
+    equipped_stats_unavailable={"Faltan atributos del objeto equipado.","Equipped item stats unavailable."},
+    effects_unverified={"Efectos sin verificar.","Item effects unverified."},
+    instance_effects_unverified={"Aporte de encantamiento, sufijo o variante sin verificar.","Enchant, suffix or variant contribution unverified."},
+    client_catalog_stat_mismatch={"Los atributos del cliente difieren del catalogo.","Client stats differ from the catalog."},
+    level_blocked={"El nivel requerido supera el del personaje.","Required level exceeds the character level."},
+    not_equippable={"El cliente no identifica este objeto como equipable.","The client does not identify this item as equippable."},
+    restrictions_unverified={"Restricciones de equipo pendientes de validar.","Equip restrictions have not been verified."},
+    no_structural_swap={"No hay una ranura estructuralmente compatible.","No structurally compatible slot."},
+    stale_equipment={"El equipo cambio; espera a que se actualice la captura.","Equipment changed; wait for the capture to refresh."},
+    already_equipped={"El enlace coincide con el objeto equipado.","Link matches the equipped item."},
+    tooltip_error={"No se pudo completar la comparacion.","Could not complete the comparison."},
+    capture_unavailable={"Captura de equipo no disponible.","Equipment capture unavailable."},
+    stale_bag_item={"El objeto complementario ya no coincide con la bolsa.","Bag partner no longer matches the captured slot."},
 }
-local function equipmentBlocked(tooltip,reason,item)
+local function equipmentReason(reason)
     local label=equipmentReasons[reason]
+    return label and tr(label[1],label[2]) or tostring(reason)
+end
+local function equipmentBlocked(tooltip,reason,item,detail)
     local id=item and tonumber(item:match("^item:(%d+)"))
     local record=ns.EquipmentModel.catalogItem(id)
     tooltip:AddLine("GearForge | "..(record and tr("Objeto reconocido","Catalog item recognized") or tr("Equipo","Equipment")),1,.82,.35)
-    tooltip:AddLine(label and tr(label[1],label[2]) or tostring(reason),1,.93,.75,true)
+    tooltip:AddLine(equipmentReason(reason),1,.93,.75,true)
+    if detail and detail~=reason then tooltip:AddLine(equipmentReason(detail),1,.93,.75,true) end
     tooltip:Show()
 end
 local function appendStats(tooltip,result)
@@ -220,14 +266,61 @@ local function appendStats(tooltip,result)
 end
 local handItems={INVTYPE_WEAPON=true,INVTYPE_WEAPONMAINHAND=true,INVTYPE_WEAPONOFFHAND=true,
     INVTYPE_2HWEAPON=true,INVTYPE_SHIELD=true,INVTYPE_HOLDABLE=true}
+local function appendClient(tooltip,item,observed,reason,readIssue)
+    local swaps,why=ns.EquipmentModel.clientSwaps(M.snapshot,item,observed,safe(CanDualWield),function(old,slot)
+        if not slotMatches(slot,old.itemString) then return nil,"stale_equipment" end
+        return ns.EquipmentModel.readClient(safe(GetInventoryItemLink,"player",slot))
+    end,function(partner)
+        local link=partnerLink(partner)
+        if not link then return nil,"stale_bag_item" end
+        return ns.EquipmentModel.readClient(link)
+    end)
+    if not swaps then
+        equipmentBlocked(tooltip,observed.stats and why or reason or why,item.itemString,readIssue)
+        return
+    end
+    local valid={}
+    for _,result in ipairs(swaps) do
+        local matches=true
+        for _,slot in ipairs(result.slots) do
+            if not slotMatches(slot,result.expected[slot]) then matches=false end
+        end
+        if matches and (not handItems[item.equipLoc] or currentMatches(result)) then valid[#valid+1]=result end
+    end
+    if #valid==0 then equipmentBlocked(tooltip,"stale_equipment",item.itemString);return end
+    tooltip:AddLine("GearForge | "..tr("Atributos observados por el cliente","Client-observed stats"),1,.82,.35)
+    tooltip:AddLine(tr("Cambio hipotetico; no confirma que se pueda equipar.","Hypothetical swap; equip legality not confirmed."),1,.93,.75,true)
+    for index,result in ipairs(valid) do
+        if index>4 then break end
+        if result.partner then tooltip:AddLine(tr("Con ","With ")..(result.partner.name or result.partner.link),1,.96,.87,true)
+        elseif #valid>1 then tooltip:AddLine(tr("Ranura ","Slot ")..table.concat(result.slots," + ")) end
+        local keys={}
+        for key,value in pairs(result.delta) do if value~=0 then keys[#keys+1]=key end end
+        table.sort(keys)
+        for _,key in ipairs(keys) do
+            local label=statLabels[key]
+            local localized=_G[key]
+            tooltip:AddDoubleLine(label and tr(label[1],label[2]) or (type(localized)=="string" and localized or key),
+                string.format("%+g",result.delta[key]))
+        end
+        if #keys==0 then tooltip:AddLine(tr("Sin diferencia en los atributos devueltos.","No difference in returned stats."),1,.93,.75) end
+    end
+    if #valid>4 then tooltip:AddLine(string.format(tr("%d opciones adicionales","%d additional options"),#valid-4)) end
+    tooltip:AddLine(tr("Sin DPS: ","No DPS: ")..equipmentReason(reason or observed.block or "effects_unverified"),1,.93,.75,true)
+    tooltip:Show()
+end
 local function appendCatalog(tooltip,item,itemLevel,loc,minLevel)
     if not ns.EquipmentModel or not M.snapshot then return end
     if handItems[loc] then
         local swaps,reason=ns.EquipmentModel.weaponSwaps(M.snapshot,item,itemLevel,loc,safe(CanDualWield),function(spell)
             return safe(IsPlayerSpell,spell)==true or safe(IsSpellKnown,spell)==true
         end,minLevel)
-        if not swaps then equipmentBlocked(tooltip,reason,item);return end
-        if #swaps==0 or not currentMatches(swaps[1]) then return end
+        if not swaps then return nil,reason end
+        if #swaps==0 then return nil,"already_equipped" end
+        local fresh={}
+        for _,result in ipairs(swaps) do if currentMatches(result) then fresh[#fresh+1]=result end end
+        swaps=fresh
+        if #swaps==0 then return nil,"stale_equipment" end
         clearHover()
         tooltip:AddLine("GearForge | "..tr("Cambios de armas, no DPS","Weapon stat changes, not DPS"),1,.82,.35)
         local labels={main={"Mano principal","Main hand"},off={"Mano secundaria","Off hand"},twohand={"Dos manos","Two-handed"}}
@@ -255,15 +348,12 @@ local function appendCatalog(tooltip,item,itemLevel,loc,minLevel)
                 tooltip:Show()
             end
         end
-        return
+        return true
     end
     local result,reason=ns.EquipmentModel.hoverDelta(M.snapshot,item,itemLevel,minLevel)
-    if not result then
-        equipmentBlocked(tooltip,reason,item)
-        return
-    end
-    if not currentMatches(result) then return end
-    if result.replaced==item then return end
+    if not result then return nil,reason end
+    if not currentMatches(result) then return nil,"stale_equipment" end
+    if result.replaced==item then return nil,"already_equipped" end
     tooltip:AddLine("GearForge | "..tr("Atributos del catalogo, no DPS","Catalog stat changes, not DPS"),1,.82,.35)
     appendStats(tooltip,result)
     tooltip:Show()
@@ -273,7 +363,7 @@ local function appendCatalog(tooltip,item,itemLevel,loc,minLevel)
 end
 local function append(tooltip)
     if tooltip~=GameTooltip or InCombatLockdown() then return end
-    if not M.mode or M.mode=="hook_unavailable" then return end
+    if (not M.mode and not ns.EquipmentModel) or M.mode=="hook_unavailable" then return end
     -- Avoid duplicate lines if tooltip processors run more than once.
     local name=tooltip:GetName()
     if name and tooltip.NumLines then
@@ -286,9 +376,28 @@ local function append(tooltip)
     local _,link=safe(tooltip.GetItem,tooltip)
     local item=payload(link)
     if not item then return end
+    clearHover()
+    local level=number(safe(UnitLevel,"player"))
+    if ns.EquipmentModel then
+        local client,reason=ns.EquipmentModel.readClient(link)
+        if not client then equipmentBlocked(tooltip,reason,item);return end
+        if client.equipLoc=="" then return end
+        if not M.snapshot or not M.snapshot.character or not level or M.snapshot.character.level~=level then
+            equipmentBlocked(tooltip,"capture_unavailable",item);return
+        end
+        local observed=ns.EquipmentModel.inspect(client,level,ns.EquipmentModel.effectHint(link))
+        if not number(client.minLevel) then equipmentBlocked(tooltip,"item_level_requirement_unverified",item);return end
+        if client.minLevel>level then equipmentBlocked(tooltip,"unsupported_item_slot_or_level",item);return end
+        local permitted=not ns.EquipmentModel.performanceBlock(observed)
+        local shown,catalogReason
+        if permitted and (not reason or reason=="client_item_stats_unavailable") then
+            shown,catalogReason=appendCatalog(tooltip,item,number(client.itemLevel),client.equipLoc,client.minLevel)
+        end
+        if not shown then appendClient(tooltip,client,observed,catalogReason or observed.block or reason,reason) end
+        return
+    end
     local info=(C_Item and C_Item.GetItemInfo) or GetItemInfo
     local itemName,_,_,itemLevel,minLevel,_,_,_,loc=safe(info,item)
-    local level=number(UnitLevel("player"))
     if not itemName or not loc or loc=="" or not level then return end
     minLevel=number(minLevel)
     if not minLevel or minLevel>level then
@@ -298,18 +407,12 @@ local function append(tooltip)
         end
         return
     end
-    local hasCatalog=ns.EquipmentModel and M.snapshot and M.snapshot.character and M.snapshot.character.level==level
-        and type(GetInventoryItemID)=="function" and type(GetInventoryItemLink)=="function"
-    local catalogCompatible=hasCatalog and appendCatalog(tooltip,item,number(itemLevel),loc,number(minLevel))
     if not M.spell then
-        if not hasCatalog then
-            tooltip:AddLine("GearForge | "..tr("Cobertura","Coverage"),1,.82,.35)
-            tooltip:AddLine(M.performanceStatus(),1,.93,.75,true)
-            tooltip:Show()
-        end
+        tooltip:AddLine("GearForge | "..tr("Cobertura","Coverage"),1,.82,.35)
+        tooltip:AddLine(M.performanceStatus(),1,.93,.75,true)
+        tooltip:Show()
         return
     end
-    if hasCatalog and not catalogCompatible then return end
     local equipped={}
     if type(GetInventoryItemLink)~="function" or type(GetInventoryItemID)~="function" then return end
     for slot=1,18 do
@@ -452,7 +555,11 @@ function M.install()
     end
     local function handler(tooltip)
         -- Tooltip failure must never interfere with the normal game tooltip.
-        pcall(append,tooltip)
+        local ok=pcall(append,tooltip)
+        if not ok and tooltip==GameTooltip and ns.EquipmentModel then
+            clearHover()
+            pcall(equipmentBlocked,tooltip,"tooltip_error")
+        end
     end
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
         local ok=pcall(TooltipDataProcessor.AddTooltipPostCall,Enum.TooltipDataType.Item,handler)

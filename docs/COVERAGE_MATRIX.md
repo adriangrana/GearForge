@@ -2,6 +2,8 @@
 
 Evidence levels: N = not implemented; I = implemented; U = unit tested; P = verified against pinned upstream; C = verified in client; V = production validated. A higher level is never inferred from a lower one.
 
+Hybrid hover and read-only inventory diagnostics: I/U for API selection and simulated instance responses, including items absent from the pinned index. No C/V for actual Forever modifier inclusion or legality. The [pinned equipment coverage](EQUIPMENT_CATALOG_COVERAGE.md) is a separate upstream data boundary.
+
 ## Character Profiles
 
 | Class | Trees / Configurations | Levels 1-9 | Levels 10-59 | Level 60 | Full DPS/HPS/mitigation |

@@ -1,4 +1,4 @@
-local ns={}
+local ns={version="fixture"}
 local eventHandler,timers=nil,{}
 local scripts={}
 local frame={RegisterEvent=function() end,SetScript=function(_,kind,handler)
@@ -35,6 +35,7 @@ end}
 ns.PreviewTooltip={invalidate=function() invalidated=invalidated+1 end,
     refresh=function() refreshed=refreshed+1 end,status=function() return "fixture" end}
 assert(loadfile("addon/GearForge/CaptureGuard.lua"))("GearForge",ns)
+assert(loadfile("addon/GearForge/EquipmentModel.lua"))("GearForge",ns)
 assert(loadfile("addon/GearForge/Core.lua"))("GearForge",ns)
 eventHandler(frame,"PLAYER_ENTERING_WORLD")
 timers[1]()
@@ -67,6 +68,28 @@ attempt();assert(GearForgeDB==saved,"bag slot exception replaced saved data")
 C_Container.GetContainerItemInfo=function() return nil end
 attempt();assert(GearForgeDB~=saved,"legitimate empty slots must be accepted")
 saved=GearForgeDB
+local displayed={}
+local panel={SetText=function(_,text) displayed[#displayed+1]=text end}
+setmetatable(panel,{__index=function(_,key)
+    if key=="CreateFontString" then return function() return panel end end
+    return function() end
+end})
+CreateFrame=function() return panel end
+UISpecialFrames={}
+GetItemInfo=function() return "Crafted fixture",nil,2,11,8,nil,nil,nil,"INVTYPE_SHOULDER" end
+GetItemStats=function(link) return {ITEM_MOD_INTELLECT_SHORT=link=="item:90001" and 1 or 3} end
+local variant="item:90001:4:::::-5::9::::2:11:12"
+C_Container.GetContainerItemInfo=function(bag,slot)
+    if bag<=1 and slot==1 then return {hyperlink=variant,itemID=90001,stackCount=1} end
+end
+GetInventoryItemID=function(_,slot) if slot==3 then return 90002 end end
+SlashCmdList.GEARFORGE("diagnose")
+local output=table.concat(displayed,"\n")
+assert(output:find("Bag 0:1",1,true) and output:find("Bag 1:1",1,true) and output:find("Equipped 3",1,true))
+assert(output:find(variant,1,true) and output:find("enchant=4 suffix=-5",1,true))
+assert(output:find("Stats: GetItemStats (1)",1,true) and output:find("effects_unverified",1,true))
+assert(output:find("Full link vs base API: ITEM_MOD_INTELLECT_SHORT",1,true))
+assert(GearForgeDB==saved,"diagnostic must not write SavedVariables")
 eventHandler(frame,"PLAYER_LOGOUT")
 attempt();assert(GearForgeDB==saved,"logout must not overwrite data")
 local sample={character={name="Fixture",class="MAGE",race="Human",level=0/0},spellbook=book}
