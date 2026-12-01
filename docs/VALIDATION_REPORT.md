@@ -1,5 +1,9 @@
 # Validation Report
 
+## Complete Equipment Index
+
+`python -B scripts/test_lua.py` passed 27 scripts, including a walk of all 7,423 indexed IDs and the mocked Jademoon Orb hover with a usable, missing and excessive required level. `python -B -m unittest discover -s tests` passed 47 tests with `GEARFORGE_WOWSIMCLI` configured. The pinned generator's `--check` reproduced the mechanics, catalog and [coverage report](EQUIPMENT_CATALOG_COVERAGE.md). `python -B scripts/package.py` and `python -B -m zipfile -t dist/GearForge-0.1.23-experimental.zip` passed; the archive includes the generated catalog. The corrected hover has not been retested in Forever.
+
 ## Leveling Equipment
 
 `test_leveling_equipment.lua` exercises base dependencies in nine classes at levels 1, 20, 40 and 60, human Spirit, gnome mana, incomplete proficiency, and two-hand versus a main-hand and bag off-hand pair in both directions. `test_preview_tooltip.lua` reproduces the reported catalog miss with a generic unsupported ID, then exercises the pinned dagger through the automatic hover with a synthetic inventory, stale capture suppression, intellect conversion, cancellation, and paired output for two compatible options. These tests are not a live retest or a measurement of damage accuracy.

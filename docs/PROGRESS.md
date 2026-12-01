@@ -1,5 +1,9 @@
 # Progress
 
+## Complete Equipment Index (0.1.23-experimental)
+
+The [generated coverage report](EQUIPMENT_CATALOG_COVERAGE.md) accounts for all 7,423 pinned item IDs, independently of equip requirements and effect implementation. Jademoon Orb was excluded because its source record omits the required character level. Static records with the same omission can now use a verified client requirement; absent or excessive levels still block. Unsupported effects and restrictions do not erase item identity.
+
 ## Leveling Equipment (0.1.22-experimental)
 
 In Forever 0.1.21, the Shadowlight Athame showed the generic unavailable message. Its pinned record was excluded by the cloth/neck-only generator. The revised generator imports checked static hand items generally; the automatic tooltip resolves the hovered item alone and with compatible bag partners, checks both equipped slots and reports specific rejection reasons. The four displayed options can reuse the cooperative paired runner where their partial Mage profile and projected inputs qualify.

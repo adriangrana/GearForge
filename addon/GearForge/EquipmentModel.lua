@@ -8,7 +8,13 @@ local function integer(value,minimum,maximum)
     return type(value)=="number" and value>=minimum and value<=maximum and value%1==0
 end
 
+function M.catalogItem(id)
+    return ns.ItemCatalog and ns.ItemCatalog[id]
+end
+
 local function lookup(id)
+    local entry=M.catalogItem(id)
+    if entry and entry.status~="static_candidate" then return nil,entry.status end
     if ns.SpellMechanicData.specialItems[id] then return nil,"unsupported_item_effect" end
     return ns.SpellMechanicData.staticItems[id],"unsupported_item"
 end
@@ -16,7 +22,9 @@ end
 local function resolve(item,slot,level)
     local catalog,reason=lookup(item.id)
     if not catalog then return nil,reason end
-    if catalog.slot~=slot or level<catalog.requiredLevel then return nil,"unsupported_item_slot_or_level" end
+    local required=catalog.requiredLevel or item.minLevel
+    if not integer(required,0,60) then return nil,"item_level_requirement_unverified" end
+    if catalog.slot~=slot or level<required then return nil,"unsupported_item_slot_or_level" end
     if item.itemLevel~=catalog.itemLevel then return nil,"unsupported_item_scaling" end
     local payload=item.itemString
     if item.modifierStatus~="ok" or type(payload)~="string" or #payload>256 or not payload:match("^item:[%d:%-]+$") then
@@ -51,7 +59,7 @@ local function assemble(slots)
     return {slots=slots,stats=stats,provenance="pinned_base_equipment",revision=ns.SpellMechanicData.revision}
 end
 
-function M.hoverDelta(snapshot,itemString,itemLevel)
+function M.hoverDelta(snapshot,itemString,itemLevel,minLevel)
     local character=type(snapshot)=="table" and snapshot.character
     if type(character)~="table" or not integer(character.level,1,60) or type(snapshot.equipped)~="table"
         or (snapshot.warnings~=nil and (type(snapshot.warnings)~="table" or next(snapshot.warnings))) then
@@ -61,7 +69,7 @@ function M.hoverDelta(snapshot,itemString,itemLevel)
     local catalog,reason=lookup(id)
     if not catalog then return nil,reason end
     local candidate
-    candidate,reason=resolve({id=id,itemLevel=itemLevel,itemString=itemString,modifierStatus="ok",enchantId=0,
+    candidate,reason=resolve({id=id,itemLevel=itemLevel,minLevel=minLevel,itemString=itemString,modifierStatus="ok",enchantId=0,
         randomSuffixId=0},catalog.slot,character.level)
     if not candidate then return nil,reason end
     local previous
@@ -88,7 +96,7 @@ local function weaponLoc(row)
     return handLocs[row.handType]
 end
 
-function M.weaponSwaps(snapshot,itemString,itemLevel,loc,dual,knows)
+function M.weaponSwaps(snapshot,itemString,itemLevel,loc,dual,knows,minLevel)
     local character=snapshot and snapshot.character
     if not character or not integer(character.level,1,60) or type(snapshot.equipped)~="table"
         or (snapshot.warnings~=nil and (type(snapshot.warnings)~="table" or next(snapshot.warnings))) then
@@ -103,7 +111,7 @@ function M.weaponSwaps(snapshot,itemString,itemLevel,loc,dual,knows)
     if not candidate.weaponType or weaponLoc(candidate)~=loc then return nil,"weapon_slot_mismatch" end
     local id=tonumber(itemString:match("^item:(%d+):"))
     local added
-    added,reason=resolve({id=id,itemString=itemString,itemLevel=itemLevel,modifierStatus="ok",enchantId=0,
+    added,reason=resolve({id=id,itemString=itemString,itemLevel=itemLevel,minLevel=minLevel,modifierStatus="ok",enchantId=0,
         randomSuffixId=0},candidate.slot,level)
     if not added then return nil,reason end
     local equipped,stats,expected,learned={},{},{},{}

@@ -165,7 +165,11 @@ local function appendPerformance(tooltip,item,catalog,summary)
     return handle~=nil
 end
 local equipmentReasons={
-    unsupported_item={"Objeto fuera del catalogo compatible.","Item outside the supported catalog."},
+    unsupported_item={"ID no presente en el catalogo fijado.","Item ID absent from the pinned catalog."},
+    unsupported_item_variant={"Variante o escalado del objeto pendiente.","Item variant or scaling is not modeled."},
+    item_restrictions_unverified={"Restricciones de equipo pendientes de validar.","Equip restrictions have not been verified."},
+    item_level_requirement_unverified={"Nivel requerido no confirmado.","Required character level is unverified."},
+    unsupported_static_model={"Comparacion estatica aun no modelada para este objeto.","Static comparison is not modeled for this item."},
     unsupported_item_effect={"Efecto o conjunto no compatible.","Unsupported item or set effect."},
     unsupported_item_slot_or_level={"Ranura o nivel no compatible.","Unsupported slot or level."},
     unsupported_item_scaling={"Nivel de objeto distinto del catalogo.","Item level differs from the catalog."},
@@ -179,9 +183,11 @@ local equipmentReasons={
     weapon_proficiency_unverified={"Competencia con el arma no confirmada.","Weapon proficiency could not be verified."},
     weapon_requires_compatible_main_hand={"Falta un arma principal compatible.","A compatible main-hand weapon is required."},
 }
-local function equipmentBlocked(tooltip,reason)
+local function equipmentBlocked(tooltip,reason,item)
     local label=equipmentReasons[reason]
-    tooltip:AddLine("GearForge | "..tr("Equipo","Equipment"),1,.82,.35)
+    local id=item and tonumber(item:match("^item:(%d+)"))
+    local record=ns.EquipmentModel.catalogItem(id)
+    tooltip:AddLine("GearForge | "..(record and tr("Objeto reconocido","Catalog item recognized") or tr("Equipo","Equipment")),1,.82,.35)
     tooltip:AddLine(label and tr(label[1],label[2]) or tostring(reason),1,.93,.75,true)
     tooltip:Show()
 end
@@ -214,13 +220,13 @@ local function appendStats(tooltip,result)
 end
 local handItems={INVTYPE_WEAPON=true,INVTYPE_WEAPONMAINHAND=true,INVTYPE_WEAPONOFFHAND=true,
     INVTYPE_2HWEAPON=true,INVTYPE_SHIELD=true,INVTYPE_HOLDABLE=true}
-local function appendCatalog(tooltip,item,itemLevel,loc)
+local function appendCatalog(tooltip,item,itemLevel,loc,minLevel)
     if not ns.EquipmentModel or not M.snapshot then return end
     if handItems[loc] then
         local swaps,reason=ns.EquipmentModel.weaponSwaps(M.snapshot,item,itemLevel,loc,safe(CanDualWield),function(spell)
             return safe(IsPlayerSpell,spell)==true or safe(IsSpellKnown,spell)==true
-        end)
-        if not swaps then equipmentBlocked(tooltip,reason);return end
+        end,minLevel)
+        if not swaps then equipmentBlocked(tooltip,reason,item);return end
         if #swaps==0 or not currentMatches(swaps[1]) then return end
         clearHover()
         tooltip:AddLine("GearForge | "..tr("Cambios de armas, no DPS","Weapon stat changes, not DPS"),1,.82,.35)
@@ -251,9 +257,9 @@ local function appendCatalog(tooltip,item,itemLevel,loc)
         end
         return
     end
-    local result,reason=ns.EquipmentModel.hoverDelta(M.snapshot,item,itemLevel)
+    local result,reason=ns.EquipmentModel.hoverDelta(M.snapshot,item,itemLevel,minLevel)
     if not result then
-        equipmentBlocked(tooltip,reason)
+        equipmentBlocked(tooltip,reason,item)
         return
     end
     if not currentMatches(result) then return end
@@ -283,10 +289,18 @@ local function append(tooltip)
     local info=(C_Item and C_Item.GetItemInfo) or GetItemInfo
     local itemName,_,_,itemLevel,minLevel,_,_,_,loc=safe(info,item)
     local level=number(UnitLevel("player"))
-    if not itemName or not loc or loc=="" or not level or not number(minLevel) or minLevel>level then return end
+    if not itemName or not loc or loc=="" or not level then return end
+    minLevel=number(minLevel)
+    if not minLevel or minLevel>level then
+        local id=tonumber(item:match("^item:(%d+)"))
+        if ns.EquipmentModel and ns.EquipmentModel.catalogItem(id) then
+            equipmentBlocked(tooltip,minLevel and "unsupported_item_slot_or_level" or "item_level_requirement_unverified",item)
+        end
+        return
+    end
     local hasCatalog=ns.EquipmentModel and M.snapshot and M.snapshot.character and M.snapshot.character.level==level
         and type(GetInventoryItemID)=="function" and type(GetInventoryItemLink)=="function"
-    local catalogCompatible=hasCatalog and appendCatalog(tooltip,item,number(itemLevel),loc)
+    local catalogCompatible=hasCatalog and appendCatalog(tooltip,item,number(itemLevel),loc,number(minLevel))
     if not M.spell then
         if not hasCatalog then
             tooltip:AddLine("GearForge | "..tr("Cobertura","Coverage"),1,.82,.35)

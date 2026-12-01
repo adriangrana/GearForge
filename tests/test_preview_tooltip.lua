@@ -15,7 +15,7 @@ GameTooltip={HookScript=function(self,event,handler)
     end,IsShown=function() return true end,
     GetName=function() end,GetItem=function() return "Test item",hovered end,Show=function() end,
     AddLine=function(self,label) lines[label]=true end,AddDoubleLine=function(self,label,value) lines[label]=value end}
-for _,name in ipairs({"SpellMechanicData","EquipmentModel","DirectSpellData","SpellModel","PreviewProfile","PreviewTooltip",
+for _,name in ipairs({"SpellMechanicData","ItemCatalog","EquipmentModel","DirectSpellData","SpellModel","PreviewProfile","PreviewTooltip",
     "MagicOutcome","TalentData","TalentResolver","TalentEffects","CharacterStats","RatingModel","FrostReference","SwapModel","DirectPreview",
     "EventQueue","ResourceModel","APL","CombatKernel","PerformanceCompare","SimulationRunner"}) do
     assert(loadfile("addon/GearForge/"..name..".lua"))("GearForge",ns)
@@ -34,9 +34,10 @@ hovered="item:18820::::::::60::::0"
 lines={}
 callback(GameTooltip)
 assert(lines["Unsupported item or set effect."] and not lines["Spell power"])
+assert(lines["GearForge | Catalog item recognized"])
 hovered="item:99999999::::::::60::::0"
 lines={};callback(GameTooltip)
-assert(lines["Item outside the supported catalog."] and not lines["GearForge | Comparison unavailable"])
+assert(lines["Item ID absent from the pinned catalog."] and not lines["GearForge | Catalog item recognized"])
 hovered="item:23125::::::::60::::0"
 GetItemInfo=function() return "Test item",nil,nil,60,55,nil,nil,nil,"INVTYPE_NECK" end
 ns.simulations=ns.SimulationRunner.new({clock=function() return 0 end})
@@ -97,6 +98,21 @@ GetSpellCritChanceFromStat=nil
 staff=nil
 cleared();lines={};callback(GameTooltip)
 assert(not next(lines),"weapon tooltip must suppress stale equipped input")
+staff="item:1664::::::::48::::0"
+snapshot.bags={{id=274998,itemString=hovered,equipLoc="INVTYPE_WEAPONMAINHAND",slot=1,bag=0,location="bag",
+    itemLevel=45,minLevel=40,modifierStatus="ok",enchantId=0,randomSuffixId=0,equippable=true,name="Fixture main hand"}}
+hovered="item:11859::::::::48::::0"
+local required=45
+GetItemInfo=function() return "Fixture orb",nil,nil,45,required,nil,nil,nil,"INVTYPE_HOLDABLE" end
+ns.PreviewTooltip.refresh(snapshot)
+cleared();lines={};callback(GameTooltip)
+assert(lines["With Fixture main hand (main hand)"] and lines["Spirit"]=="+8")
+required=nil
+cleared();lines={};callback(GameTooltip)
+assert(lines["Required character level is unverified."] and not lines["Spirit"])
+required=49
+cleared();lines={};callback(GameTooltip)
+assert(lines["Unsupported slot or level."] and not lines["Spirit"])
 print("automatic catalog tooltip tests passed")
 end
 
